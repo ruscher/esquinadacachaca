@@ -1,0 +1,177 @@
+---
+import type { SettingValue } from "../lib/settings";
+import { whatsappLink } from "../lib/settings";
+import Icon from "./Icon.astro";
+
+interface Props {
+  site: SettingValue<"site">;
+  headingLevel?: "h2" | "h3";
+}
+
+const { site, headingLevel = "h2" } = Astro.props;
+const Heading = headingLevel;
+const { latitude: lat, longitude: lng } = site;
+const bbox = [lng - 0.0035, lat - 0.0025, lng + 0.0035, lat + 0.0025].map((value) => value.toFixed(4)).join("%2C");
+const mapSrc = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat}%2C${lng}`;
+const mapLink = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng}`;
+---
+
+<div class="visit">
+  <div class="visit__info">
+    <Heading class="visit__title">Venha nos visitar</Heading>
+    <dl class="visit__list">
+      <div>
+        <dt><Icon name="pin" /> Endereço</dt>
+        <dd>
+          {site.street}<br />{site.district}, {site.city}/{site.region}
+          {site.postalCode && <><br />CEP {site.postalCode}</>}
+        </dd>
+      </div>
+      <div>
+        <dt><Icon name="clock" /> Horário</dt>
+        <dd>{site.hours.map((slot) => <span class="visit__slot">{slot.days}: {slot.time}</span>)}</dd>
+      </div>
+      <div>
+        <dt><Icon name="phone" /> Telefone e WhatsApp</dt>
+        <dd><a href={whatsappLink(site.whatsapp)} rel="noopener" target="_blank">{site.phoneDisplay}</a></dd>
+      </div>
+      <div>
+        <dt><Icon name="mail" /> E-mail</dt>
+        <dd><a href={`mailto:${site.email}`}>{site.email}</a></dd>
+      </div>
+    </dl>
+    {site.directions && <p class="visit__directions">{site.directions}</p>}
+    <div class="visit__actions">
+      {
+        site.googleMapsUrl && (
+          <a class="button button--small" href={site.googleMapsUrl} rel="noopener" target="_blank">
+            Google Maps
+          </a>
+        )
+      }
+      {
+        site.wazeUrl && (
+          <a class="button button--ghost button--small" href={site.wazeUrl} rel="noopener" target="_blank">
+            Waze
+          </a>
+        )
+      }
+    </div>
+  </div>
+
+  <figure class="visit__map" data-map-src={mapSrc}>
+    <div class="visit__map-placeholder">
+      <Icon name="pin" size={36} />
+      <p>O mapa é carregado do OpenStreetMap somente se você pedir.</p>
+      <button class="button button--small" type="button" data-map-load>Mostrar mapa</button>
+      <a class="text-link" href={mapLink} rel="noopener" target="_blank">Abrir no OpenStreetMap</a>
+    </div>
+  </figure>
+</div>
+
+<script>
+  // Loads the third-party map only on request (privacy and page weight).
+  for (const figure of document.querySelectorAll<HTMLElement>("[data-map-src]")) {
+    figure.querySelector("[data-map-load]")?.addEventListener("click", () => {
+      const frame = document.createElement("iframe");
+      frame.src = figure.dataset.mapSrc ?? "";
+      frame.title = "Mapa da localização da Esquina da Cachaça";
+      frame.loading = "lazy";
+      frame.referrerPolicy = "no-referrer";
+      figure.replaceChildren(frame);
+      frame.focus();
+    });
+  }
+</script>
+
+<style>
+  .visit {
+    display: grid;
+    gap: var(--space-l);
+    align-items: stretch;
+  }
+  @media (min-width: 900px) {
+    .visit {
+      grid-template-columns: 1fr 1.1fr;
+    }
+  }
+  .visit__title {
+    font-size: var(--step-3);
+    margin-block-end: var(--space-m);
+  }
+  .visit__list {
+    display: grid;
+    gap: var(--space-m);
+  }
+  .visit__list dt {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: var(--step--1);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--copper-ink);
+  }
+  .visit__list dd {
+    margin-block-start: 0.25rem;
+    margin-inline-start: 1.75rem;
+    font-size: var(--step-1);
+    line-height: 1.45;
+  }
+  .visit__slot {
+    display: block;
+  }
+  .visit__list a {
+    text-decoration-color: var(--copper);
+  }
+  .visit__directions {
+    margin-block-start: var(--space-m);
+    color: var(--wood);
+    max-width: 48ch;
+  }
+  .visit__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    margin-block-start: var(--space-m);
+  }
+  .visit__map {
+    min-block-size: 22rem;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+    background: var(--green-900);
+    color: var(--cream);
+  }
+  .visit__map :global(iframe) {
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: 22rem;
+    border: 0;
+  }
+  .visit__map-placeholder {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: var(--space-s);
+    block-size: 100%;
+    min-block-size: 22rem;
+    padding: var(--space-l);
+    text-align: center;
+    background:
+      radial-gradient(circle at 50% 40%, rgb(211 105 22 / 18%), transparent 60%),
+      var(--green-900);
+  }
+  .visit__map-placeholder p {
+    max-width: 30ch;
+    color: var(--cream-muted);
+  }
+  .visit__map-placeholder .button {
+    --button-bg: var(--cream);
+    --button-fg: var(--green-900);
+    --button-border: var(--cream);
+  }
+  .visit__map-placeholder .text-link {
+    color: var(--cream);
+  }
+</style>

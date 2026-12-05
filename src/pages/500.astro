@@ -1,0 +1,56 @@
+---
+// Rendered by Astro for unhandled errors; it must not touch the database,
+// which may be the failing part.
+interface Props {
+  error: unknown;
+}
+Astro.response.status = 500;
+---
+
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Erro temporário | Esquina da Cachaça</title>
+    <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <main>
+      <p class="code">Erro 500</p>
+      <h1>Algo saiu do prumo por aqui.</h1>
+      <p>Tivemos um problema temporário. Tente novamente em alguns instantes.</p>
+      <p><a href="/">Voltar ao início</a> · <a href="https://wa.me/5561981910353">Falar pelo WhatsApp</a></p>
+    </main>
+  </body>
+</html>
+
+<style>
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background: #1e3926;
+    color: #f5f0e6;
+    font-family: system-ui, sans-serif;
+  }
+  main {
+    max-width: 34rem;
+    padding: 2rem;
+  }
+  h1 {
+    font-size: 2rem;
+    line-height: 1.15;
+  }
+  .code {
+    color: #e8955a;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  a {
+    color: #f5f0e6;
+  }
+</style>

@@ -1,0 +1,284 @@
+---
+import CheckoutForm from "../../components/CheckoutForm.astro";
+import Icon from "../../components/Icon.astro";
+import InterestForm from "../../components/InterestForm.astro";
+import PageHero from "../../components/PageHero.astro";
+import Base from "../../layouts/Base.astro";
+import { asaasConfigured } from "../../lib/asaas";
+import { availableMethods, CheckoutRefused, checkoutSchema, orderUrl, startActivityCheckout } from "../../lib/checkout";
+import { ACTIVITY_PATHS, type ActivityType, getActivity, registrationState } from "../../lib/content";
+import { formatDateTime, formatMoney } from "../../lib/format";
+import { parseForm } from "../../lib/forms";
+import { largestUrl } from "../../lib/media";
+import { allowHit } from "../../lib/rate-limit";
+import { plainText, renderRichText } from "../../lib/richtext";
+import { getSetting, whatsappLink } from "../../lib/settings";
+
+// Courses live under /cursos, events and experiences under /agenda.
+const SECTIONS: Record<string, { types: ActivityType[]; label: string }> = {
+  cursos: { types: ["course"], label: "Cursos" },
+  agenda: { types: ["event", "experience"], label: "Agenda" },
+};
+const sectionKey = Astro.params.section ?? "";
+const sectionConfig = SECTIONS[sectionKey];
+const activity = sectionConfig ? await getActivity(sectionConfig.types, Astro.params.slug ?? "") : null;
+if (!sectionConfig || !activity) return Astro.rewrite("/404");
+const section = { href: `/${sectionKey}`, label: sectionConfig.label };
+
+const [paymentSettings, site] = await Promise.all([getSetting("payments"), getSetting("site")]);
+const state = registrationState(activity);
+const methods = availableMethods(paymentSettings, activity.startsAt);
+const online = asaasConfigured() && methods.length > 0;
+
+let values: Record<string, string> = {};
+let errors: Record<string, string> = {};
+let formError: string | null = null;
+
+if (Astro.request.method === "POST" && state === "open" && online) {
+  const form = await Astro.request.formData();
+  if (!(await allowHit("checkout", Astro.clientAddress, 10, 600))) {
+    formError = "Muitas tentativas em pouco tempo. Aguarde alguns minutos.";
+    values = Object.fromEntries([...form].filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+  } else {
+    const result = parseForm(form, checkoutSchema);
+    values = result.values;
+    if (result.ok) {
+      try {
+        const checkout = await startActivityCheckout(activity.id, result.data, Astro.url.origin);
+        return Astro.redirect(checkout.redirect ?? orderUrl(Astro.url.origin, checkout.code, checkout.token), 303);
+      } catch (error) {
+        if (!(error instanceof CheckoutRefused)) throw error;
+        formError = error.message;
+      }
+    } else {
+      errors = result.errors;
+    }
+  }
+  Astro.response.status = 422;
+}
+
+const TYPE_LABEL = { course: "Curso", event: "Evento", experience: "Experiência" } as const;
+const facts = [
+  activity.startsAt && { icon: "calendar" as const, label: "Quando", value: formatDateTime(activity.startsAt) },
+  activity.scheduleNote && { icon: "clock" as const, label: "Horário", value: activity.scheduleNote },
+  activity.workload && { icon: "clock" as const, label: "Carga horária", value: activity.workload },
+  activity.location && { icon: "pin" as const, label: "Local", value: activity.location },
+  activity.instructor && { icon: "users" as const, label: activity.type === "course" ? "Instrutor" : "Com", value: activity.instructor },
+  activity.capacity && { icon: "users" as const, label: "Vagas", value: activity.seatsLeft === 0 ? "Esgotadas" : `${activity.capacity} no total` },
+].filter((fact) => Boolean(fact)) as { icon: "calendar" | "clock" | "pin" | "users"; label: string; value: string }[];
+
+const origin = Astro.site ?? Astro.url;
+const path = `${ACTIVITY_PATHS[activity.type]}/${activity.slug}`;
+const jsonLd = [
+  activity.type === "course"
+    ? {
+        "@context": "https://schema.org",
+        "@type": "Course",
+        name: activity.title,
+        description: activity.summary,
+        provider: { "@type": "Organization", name: "Esquina da Cachaça", url: new URL("/", origin).href },
+        ...(activity.priceCents ? { offers: { "@type": "Offer", price: (activity.priceCents / 100).toFixed(2), priceCurrency: "BRL", category: "Paid" } } : {}),
+      }
+    : null,
+  activity.startsAt
+    ? {
+        "@context": "https://schema.org",
+        "@type": "Event",
+        name: activity.title,
+        description: activity.summary,
+        startDate: activity.startsAt.toISOString(),
+        ...(activity.endsAt ? { endDate: activity.endsAt.toISOString() } : {}),
+        eventStatus: activity.status === "cancelled" ? "https://schema.org/EventCancelled" : "https://schema.org/EventScheduled",
+        eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
+        location: {
+          "@type": "Place",
+          name: activity.location ?? "Esquina da Cachaça",
+          address: `${site.street}, ${site.district}, ${site.city} - ${site.region}`,
+        },
+        organizer: { "@type": "Organization", name: "Esquina da Cachaça", url: new URL("/", origin).href },
+        ...(activity.cover ? { image: new URL(largestUrl(activity.cover), origin).href } : {}),
+        ...(activity.priceCents
+          ? {
+              offers: {
+                "@type": "Offer",
+                url: new URL(path, origin).href,
+                price: (activity.priceCents / 100).toFixed(2),
+                priceCurrency: "BRL",
+                availability: state === "sold-out" ? "https://schema.org/SoldOut" : "https://schema.org/InStock",
+              },
+            }
+          : {}),
+      }
+    : null,
+].filter((item) => item !== null);
+---
+
+<Base
+  title={activity.title}
+  description={activity.seoDescription ?? activity.summary ?? plainText(activity.description)}
+  image={activity.cover}
+  jsonLd={jsonLd}
+  cacheable={false}
+>
+  <PageHero
+    title={activity.title}
+    lead={activity.summary}
+    eyebrow={TYPE_LABEL[activity.type]}
+    picture={activity.cover}
+    trail={[section, { href: path, label: activity.title }]}
+  />
+
+  <section class="section surface-white">
+    <div class="container activity">
+      <div class="activity__main">
+        {activity.status === "cancelled" && <p class="notice notice--warning" role="status">Esta atividade foi cancelada.</p>}
+        <dl class="activity__facts">
+          {
+            facts.map((fact) => (
+              <div>
+                <dt>
+                  <Icon name={fact.icon} size={18} /> {fact.label}
+                </dt>
+                <dd>{fact.value}</dd>
+              </div>
+            ))
+          }
+        </dl>
+        <div class="prose activity__description" set:html={renderRichText(activity.description)} />
+      </div>
+
+      <aside class="activity__aside" id="inscricao">
+        <div class="register">
+          {activity.priceCents !== null && <p class="register__price">{formatMoney(activity.priceCents)}</p>}
+          {
+            state === "open" && activity.seatsLeft !== null && activity.seatsLeft <= 5 && (
+              <p class="register__scarcity">
+                {activity.seatsLeft === 1 ? "Última vaga" : `Últimas ${activity.seatsLeft} vagas`}
+              </p>
+            )
+          }
+          {
+            state === "open" && online && (
+              <>
+                <h2 class="register__title">Inscrição</h2>
+                <CheckoutForm
+                  amountCents={activity.priceCents ?? 0}
+                  methods={methods}
+                  maxInstallments={paymentSettings.creditCard ? activity.maxInstallments : 1}
+                  values={values}
+                  errors={errors}
+                  formError={formError}
+                  submitLabel="Ir para o pagamento"
+                />
+              </>
+            )
+          }
+          {
+            state === "open" && !online && (
+              <div class="register__offline">
+                <p>As inscrições online estão em configuração. Garanta sua vaga pelo WhatsApp.</p>
+                <a class="button" href={whatsappLink(site.whatsapp, `Olá! Quero me inscrever em: ${activity.title}.`)} rel="noopener" target="_blank">
+                  <Icon name="whatsapp" /> Inscrever pelo WhatsApp
+                </a>
+              </div>
+            )
+          }
+          {state === "sold-out" && <p class="register__status">Vagas esgotadas.</p>}
+          {state === "announced" && <p class="register__status">Inscrições em breve.</p>}
+          {state === "closed" && <p class="register__status">Inscrições encerradas.</p>}
+          {state === "past" && <p class="register__status">Esta atividade já aconteceu.</p>}
+          {
+            state !== "open" && state !== "past" && (
+              <InterestForm
+                topic={activity.type === "course" ? "curso" : "evento"}
+                activityId={activity.id}
+                heading="Quero ser avisado"
+                intro="Deixe seu contato para saber de novas turmas e vagas."
+              />
+            )
+          }
+        </div>
+      </aside>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .activity {
+    display: grid;
+    gap: var(--space-xl);
+  }
+  @media (min-width: 1000px) {
+    .activity {
+      grid-template-columns: minmax(0, 1fr) 27rem;
+      align-items: start;
+    }
+    .activity__aside {
+      position: sticky;
+      inset-block-start: calc(var(--header-height) + var(--space-m));
+    }
+  }
+  .activity__main {
+    display: grid;
+    gap: var(--space-l);
+  }
+  .activity__facts {
+    display: grid;
+    gap: var(--space-s);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    padding: var(--space-m);
+    border-radius: var(--radius-m);
+    background: var(--cream);
+  }
+  .activity__facts dt {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: var(--step--1);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--copper-ink);
+  }
+  .activity__facts dd {
+    margin-block-start: 0.2rem;
+    font-weight: 600;
+  }
+  .activity__facts dd::first-letter {
+    text-transform: uppercase;
+  }
+  .activity__description {
+    font-size: var(--step-1);
+    line-height: 1.6;
+  }
+  .register {
+    display: grid;
+    gap: var(--space-m);
+    padding: var(--space-l);
+    border-radius: var(--radius-m);
+    background: var(--cream);
+    border-block-start: 3px solid var(--copper);
+  }
+  .register__price {
+    font-size: var(--step-4);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: var(--green-900);
+  }
+  .register__scarcity {
+    font-weight: 700;
+    color: var(--copper-ink);
+  }
+  .register__title {
+    font-size: var(--step-2);
+  }
+  .register__status {
+    font-size: var(--step-1);
+    font-weight: 700;
+  }
+  .register__offline {
+    display: grid;
+    gap: var(--space-s);
+    justify-items: start;
+  }
+</style>

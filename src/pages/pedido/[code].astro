@@ -1,0 +1,235 @@
+---
+import Icon from "../../components/Icon.astro";
+import Base from "../../layouts/Base.astro";
+import { AsaasRejected, AsaasUnavailable, PAID_STATUSES, pixQrCode } from "../../lib/asaas";
+import { formatDateTime, formatMoney } from "../../lib/format";
+import { orderForCustomer } from "../../lib/order-access";
+import { refreshOrder } from "../../lib/payment-sync";
+import { getSetting, whatsappLink } from "../../lib/settings";
+
+const code = Astro.params.code ?? "";
+const token = Astro.url.searchParams.get("t") ?? "";
+let found = await orderForCustomer(code, token);
+if (!found) return Astro.rewrite("/404");
+
+let gatewayDown = false;
+if (found.order.status === "pending") {
+  try {
+    await refreshOrder(found.order);
+    found = (await orderForCustomer(code, token)) ?? found;
+  } catch (error) {
+    if (!(error instanceof AsaasUnavailable || error instanceof AsaasRejected)) throw error;
+    gatewayDown = true;
+  }
+}
+const { order, activity, charges } = found;
+const site = await getSetting("site");
+const openCharge =
+  charges.filter((charge) => !charge.deleted && !PAID_STATUSES.has(charge.status)).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0] ?? null;
+
+let pix: Awaited<ReturnType<typeof pixQrCode>> | null = null;
+if (order.status === "pending" && order.billingType === "PIX" && openCharge) {
+  try {
+    pix = await pixQrCode(openCharge.asaasPaymentId);
+  } catch (error) {
+    if (!(error instanceof AsaasUnavailable || error instanceof AsaasRejected)) throw error;
+    gatewayDown = true;
+  }
+}
+
+const STATUS: Record<typeof order.status, { title: string; text: string; tone: "wait" | "ok" | "stop" }> = {
+  pending: { title: "Aguardando pagamento", text: "Assim que o Asaas confirmar o pagamento, esta página e o seu e-mail serão atualizados.", tone: "wait" },
+  confirmed: {
+    title: order.kind === "club" ? "Assinatura confirmada" : "Inscrição confirmada",
+    text: "Pagamento confirmado. Enviamos os detalhes para o seu e-mail.",
+    tone: "ok",
+  },
+  expired: {
+    title: "Prazo de pagamento encerrado",
+    text: "A reserva expirou sem confirmação de pagamento. Se ainda houver vagas, você pode fazer uma nova inscrição.",
+    tone: "stop",
+  },
+  cancelled: { title: "Pedido cancelado", text: "Este pedido foi cancelado.", tone: "stop" },
+  refunded: { title: "Pagamento reembolsado", text: "O valor foi devolvido pelo mesmo meio de pagamento.", tone: "stop" },
+  conflict: {
+    title: "Pagamento recebido, vaga em análise",
+    text: "Seu pagamento chegou depois que as vagas se esgotaram. Nossa equipe vai entrar em contato para oferecer uma nova data ou o reembolso integral.",
+    tone: "wait",
+  },
+};
+const status = STATUS[order.status];
+---
+
+<Base title={`Pedido ${order.code}`} description="Acompanhe o pagamento do seu pedido na Esquina da Cachaça." noindex cacheable={false}>
+  <section class="section surface-cream">
+    <div class="container--narrow order">
+      <p class="eyebrow">Pedido {order.code}</p>
+      <h1 class="heading-xl">{status.title}</h1>
+      <p class:list={["order__status", `order__status--${status.tone}`]} role="status" data-order-status={order.status}>{status.text}</p>
+      {gatewayDown && <p class="notice notice--warning">Não conseguimos consultar o sistema de pagamento agora. As informações podem estar desatualizadas.</p>}
+      {order.reviewNote && order.status === "conflict" && <p class="notice notice--warning">{order.reviewNote}</p>}
+
+      <dl class="order__summary">
+        <div>
+          <dt>Item</dt>
+          <dd>{order.description}</dd>
+        </div>
+        {
+          activity?.startsAt && (
+            <div>
+              <dt>Data</dt>
+              <dd>{formatDateTime(activity.startsAt)}</dd>
+            </div>
+          )
+        }
+        <div>
+          <dt>Valor</dt>
+          <dd>
+            {formatMoney(order.amountCents)}
+            {order.kind === "club" && " por mês"}
+            {order.installments > 1 && ` em ${order.installments}x`}
+          </dd>
+        </div>
+        {
+          order.status === "pending" && order.holdExpiresAt && (
+            <div>
+              <dt>Vaga reservada até</dt>
+              <dd>{formatDateTime(order.holdExpiresAt)}</dd>
+            </div>
+          )
+        }
+      </dl>
+
+      {
+        pix && (
+          <div class="pix">
+            <h2 class="heading-l">Pague com Pix</h2>
+            <img class="pix__qr" src={`data:image/png;base64,${pix.encodedImage}`} width="240" height="240" alt="QR Code Pix para pagamento deste pedido" />
+            <div class="field">
+              <label for="pix-code">Pix copia e cola</label>
+              <textarea id="pix-code" readonly rows="3">{pix.payload}</textarea>
+            </div>
+            <button class="button button--small" type="button" data-copy-target="pix-code">
+              <Icon name="copy" /> Copiar código
+            </button>
+            <p class="field-hint" role="status" data-copy-status></p>
+            {pix.expirationDate && <p class="muted">Válido até {pix.expirationDate.split(" ")[0]?.split("-").reverse().join("/")}.</p>}
+          </div>
+        )
+      }
+
+      {
+        order.status === "pending" && openCharge?.invoiceUrl && (
+          <a class="button" href={openCharge.invoiceUrl} rel="noopener">
+            {order.billingType === "PIX" ? "Abrir a fatura no Asaas" : "Concluir o pagamento"} <Icon name="arrow" />
+          </a>
+        )
+      }
+
+      <p class="order__help muted">
+        Dúvidas? Fale com a gente pelo <a href={whatsappLink(site.whatsapp, `Olá! Tenho uma dúvida sobre o pedido ${order.code}.`)} rel="noopener" target="_blank">WhatsApp</a>
+        ou pelo e-mail <a href={`mailto:${site.email}?subject=Pedido ${order.code}`}>{site.email}</a>. Guarde este link para acompanhar o pedido.
+      </p>
+    </div>
+  </section>
+</Base>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-target]")) {
+    button.addEventListener("click", async () => {
+      const field = document.getElementById(button.dataset.copyTarget ?? "") as HTMLTextAreaElement | null;
+      const status = document.querySelector("[data-copy-status]");
+      if (!field) return;
+      try {
+        await navigator.clipboard.writeText(field.value);
+        if (status) status.textContent = "Código copiado. Cole no aplicativo do seu banco.";
+      } catch {
+        field.select();
+        if (status) status.textContent = "Selecione o código e copie manualmente.";
+      }
+    });
+  }
+
+  // While a payment is pending, check the status every 10 s and reload when it changes.
+  const status = document.querySelector<HTMLElement>("[data-order-status]");
+  if (status?.dataset.orderStatus === "pending") {
+    const endpoint = `/api/pedido${location.pathname.replace("/pedido", "")}${location.search}`;
+    let checks = 0;
+    const timer = window.setInterval(async () => {
+      checks += 1;
+      if (checks > 60 || document.hidden) {
+        if (checks > 60) window.clearInterval(timer);
+        return;
+      }
+      const response = await fetch(endpoint, { cache: "no-store" }).catch(() => null);
+      if (!response?.ok) return;
+      const body = (await response.json()) as { status: string };
+      if (body.status !== "pending") location.reload();
+    }, 10_000);
+  }
+</script>
+
+<style>
+  .order {
+    display: grid;
+    gap: var(--space-m);
+    justify-items: start;
+  }
+  .order__status {
+    padding: var(--space-s) var(--space-m);
+    border-radius: var(--radius-s);
+    border-inline-start: 4px solid var(--copper);
+    background: var(--warm-white);
+    font-size: var(--step-1);
+  }
+  .order__status--ok {
+    border-color: var(--success);
+  }
+  .order__status--stop {
+    border-color: var(--danger);
+  }
+  .order__summary {
+    display: grid;
+    inline-size: 100%;
+    border-block-start: 1px solid var(--cream-200);
+  }
+  .order__summary div {
+    display: grid;
+    grid-template-columns: 10rem 1fr;
+    gap: 1rem;
+    padding-block: 0.75rem;
+    border-block-end: 1px solid var(--cream-200);
+  }
+  .order__summary dt {
+    color: var(--wood);
+  }
+  .order__summary dd {
+    font-weight: 600;
+  }
+  .pix {
+    display: grid;
+    gap: var(--space-s);
+    inline-size: 100%;
+    padding: var(--space-l);
+    border-radius: var(--radius-m);
+    background: var(--warm-white);
+    box-shadow: var(--shadow-soft);
+  }
+  .pix__qr {
+    inline-size: 240px;
+    block-size: 240px;
+    border: 8px solid #fff;
+    border-radius: var(--radius-s);
+  }
+  .pix textarea {
+    font-family: ui-monospace, monospace;
+    font-size: 0.85rem;
+    word-break: break-all;
+  }
+  .pix .button {
+    justify-self: start;
+  }
+  .order__help {
+    margin-block-start: var(--space-m);
+  }
+</style>

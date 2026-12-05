@@ -1,0 +1,198 @@
+---
+import type { BillingType } from "../lib/asaas";
+import { formatMoney } from "../lib/format";
+import Icon from "./Icon.astro";
+
+interface Props {
+  amountCents: number;
+  methods: BillingType[];
+  maxInstallments: number;
+  values: Record<string, string>;
+  errors: Record<string, string>;
+  formError?: string | null;
+  submitLabel: string;
+  recurring?: boolean;
+}
+
+const { amountCents, methods, maxInstallments, values, errors, formError, submitLabel, recurring = false } = Astro.props;
+const METHOD_LABEL: Record<BillingType, { title: string; hint: string }> = {
+  PIX: { title: "Pix", hint: "QR Code e copia e cola, confirmação em instantes." },
+  CREDIT_CARD: { title: "Cartão de crédito", hint: "Pagamento no ambiente seguro do Asaas." },
+  BOLETO: { title: "Boleto", hint: "Compensação em até 3 dias úteis." },
+};
+const selected = values.billingType ?? methods[0];
+const describedBy = (field: string) => (errors[field] ? `${field}-error` : undefined);
+---
+
+<form class="checkout" method="post" novalidate>
+  {formError && <p class="notice notice--error" role="alert">{formError}</p>}
+
+  <fieldset class="checkout__group">
+    <legend class="checkout__legend">Seus dados</legend>
+    <div class="field">
+      <label for="name">Nome completo</label>
+      <input id="name" name="name" autocomplete="name" required maxlength="120" value={values.name ?? ""} aria-invalid={errors.name ? "true" : undefined} aria-describedby={describedBy("name")} />
+      {errors.name && <p id="name-error" class="field-error">{errors.name}</p>}
+    </div>
+    <div class="checkout__row">
+      <div class="field">
+        <label for="email">E-mail</label>
+        <input id="email" name="email" type="email" autocomplete="email" required maxlength="254" value={values.email ?? ""} aria-invalid={errors.email ? "true" : undefined} aria-describedby={describedBy("email")} />
+        {errors.email && <p id="email-error" class="field-error">{errors.email}</p>}
+      </div>
+      <div class="field">
+        <label for="phone">Celular com DDD</label>
+        <input id="phone" name="phone" type="tel" autocomplete="tel-national" inputmode="tel" required maxlength="20" value={values.phone ?? ""} aria-invalid={errors.phone ? "true" : undefined} aria-describedby={describedBy("phone")} />
+        {errors.phone && <p id="phone-error" class="field-error">{errors.phone}</p>}
+      </div>
+    </div>
+    <div class="field">
+      <label for="taxId">CPF ou CNPJ</label>
+      <input id="taxId" name="taxId" inputmode="text" autocomplete="off" required maxlength="20" value={values.taxId ?? ""} aria-invalid={errors.taxId ? "true" : undefined} aria-describedby={`taxId-hint ${describedBy("taxId") ?? ""}`} />
+      <p id="taxId-hint" class="field-hint">Exigido pelo Asaas para emitir a cobrança.</p>
+      {errors.taxId && <p id="taxId-error" class="field-error">{errors.taxId}</p>}
+    </div>
+  </fieldset>
+
+  <fieldset class="checkout__group" aria-describedby={describedBy("billingType")}>
+    <legend class="checkout__legend">Forma de pagamento</legend>
+    <div class="checkout__methods">
+      {
+        methods.map((method) => (
+          <label class="method">
+            <input type="radio" name="billingType" value={method} checked={selected === method} required />
+            <span class="method__body">
+              <span class="method__title">{METHOD_LABEL[method].title}</span>
+              <span class="method__hint">{METHOD_LABEL[method].hint}</span>
+            </span>
+          </label>
+        ))
+      }
+    </div>
+    {errors.billingType && <p id="billingType-error" class="field-error">{errors.billingType}</p>}
+    {
+      maxInstallments > 1 && methods.includes("CREDIT_CARD") && (
+        <div class="field checkout__installments">
+          <label for="installments">Parcelas no cartão</label>
+          <select id="installments" name="installments">
+            {Array.from({ length: maxInstallments }, (_, index) => index + 1).map((count) => (
+              <option value={count} selected={values.installments === String(count)}>
+                {count === 1 ? `À vista, ${formatMoney(amountCents)}` : `${count}x de ${formatMoney(Math.ceil(amountCents / count))}`}
+              </option>
+            ))}
+          </select>
+          <p class="field-hint">Parcelamento somente no cartão de crédito.</p>
+        </div>
+      )
+    }
+  </fieldset>
+
+  <div class="checkout__summary">
+    <p>
+      <span>Total</span>
+      <strong>{formatMoney(amountCents)}{recurring && <small> por mês</small>}</strong>
+    </p>
+  </div>
+
+  <div class="checkout__consents">
+    <label class="check">
+      <input type="checkbox" name="adult" required checked={values.adult === "on"} aria-describedby={describedBy("adult")} />
+      <span>Declaro ter 18 anos ou mais.</span>
+    </label>
+    {errors.adult && <p id="adult-error" class="field-error">{errors.adult}</p>}
+    <label class="check">
+      <input type="checkbox" name="acceptTerms" required checked={values.acceptTerms === "on"} aria-describedby={describedBy("acceptTerms")} />
+      <span>
+        Li e aceito os <a href="/termos" target="_blank">termos de uso</a>, a <a href="/cancelamento" target="_blank">política de cancelamento</a> e a
+        <a href="/privacidade" target="_blank">política de privacidade</a>.
+      </span>
+    </label>
+    {errors.acceptTerms && <p id="acceptTerms-error" class="field-error">{errors.acceptTerms}</p>}
+  </div>
+
+  <button class="button checkout__submit" type="submit">{submitLabel} <Icon name="arrow" /></button>
+  <p class="field-hint">
+    O pagamento é processado pelo Asaas. Não pedimos nem guardamos dados do seu cartão. A vaga é confirmada quando o pagamento for aprovado.
+  </p>
+</form>
+
+<style>
+  .checkout {
+    display: grid;
+    gap: var(--space-m);
+  }
+  .checkout__group {
+    display: grid;
+    gap: var(--space-s);
+    padding: 0;
+    border: 0;
+  }
+  .checkout__legend {
+    margin-block-end: var(--space-xs);
+    font-size: var(--step-1);
+    font-weight: 700;
+  }
+  .checkout__row {
+    display: grid;
+    gap: var(--space-s);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  }
+  .checkout__methods {
+    display: grid;
+    gap: var(--space-xs);
+  }
+  .method {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.8rem;
+    align-items: start;
+    padding: 0.9rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--wood) 35%, transparent);
+    border-radius: var(--radius-s);
+    background: var(--warm-white);
+    cursor: pointer;
+  }
+  .method:has(input:checked) {
+    border-color: var(--green-800);
+    box-shadow: inset 0 0 0 1px var(--green-800);
+  }
+  .method input {
+    inline-size: 1.2rem;
+    block-size: 1.2rem;
+    margin-block-start: 0.2rem;
+    accent-color: var(--green-800);
+  }
+  .method__body {
+    display: grid;
+  }
+  .method__title {
+    font-weight: 700;
+  }
+  .method__hint {
+    font-size: var(--step--1);
+    color: var(--wood);
+  }
+  .checkout__summary p {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-block: var(--space-s);
+    border-block: 1px solid var(--cream-200);
+  }
+  .checkout__summary strong {
+    font-size: var(--step-2);
+    color: var(--green-900);
+  }
+  .checkout__summary small {
+    font-size: var(--step--1);
+    font-weight: 500;
+    color: var(--wood);
+  }
+  .checkout__consents {
+    display: grid;
+    gap: var(--space-xs);
+  }
+  .checkout__submit {
+    justify-self: stretch;
+  }
+</style>

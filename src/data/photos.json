@@ -1,0 +1,1057 @@
+{
+ "salao-prateleiras": {
+  "hash": "be571c9c31",
+  "width": 2400,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600,
+   2400
+  ],
+  "alt": "Salão da Esquina da Cachaça com balcão de madeira e paredes inteiras de prateleiras iluminadas repletas de garrafas de cachaça",
+  "category": "ambiente",
+  "focal": [
+   45,
+   55
+  ]
+ },
+ "salao-teto-palha": {
+  "hash": "30ecf520f6",
+  "width": 2400,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600,
+   2400
+  ],
+  "alt": "Salão com teto de palha trançada, mesas de madeira com tampo de vidro e estantes de cachaças ao fundo",
+  "category": "ambiente",
+  "focal": [
+   50,
+   55
+  ]
+ },
+ "salao-amplo": {
+  "hash": "f30d8b19ae",
+  "width": 2400,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600,
+   2400
+  ],
+  "alt": "Vista ampla do salão com mesas rústicas e o acervo de cachaças ao redor",
+  "category": "ambiente",
+  "focal": [
+   50,
+   55
+  ]
+ },
+ "prateleira-luz": {
+  "hash": "1d24ec19b3",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Fileira de garrafas de cachaça envelhecida sob a luz quente de uma prateleira de madeira",
+  "category": "bebidas",
+  "focal": [
+   40,
+   55
+  ]
+ },
+ "estante-acervo": {
+  "hash": "38659961af",
+  "width": 2400,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600,
+   2400
+  ],
+  "alt": "Estante de madeira com centenas de rótulos de cachaça de alambique organizados por prateleira",
+  "category": "bebidas",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "estante-detalhe": {
+  "hash": "a3d1770934",
+  "width": 2400,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600,
+   2400
+  ],
+  "alt": "Detalhe das prateleiras do acervo com garrafas de diferentes formatos e regiões",
+  "category": "bebidas",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "estante-vertical": {
+  "hash": "0a283edd1b",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Prateleiras altas iluminadas com garrafas de cachaça de vários produtores",
+  "category": "bebidas",
+  "focal": [
+   50,
+   45
+  ]
+ },
+ "rotulos-remedin": {
+  "hash": "14dcc29bc0",
+  "width": 2400,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600,
+   2400
+  ],
+  "alt": "Garrafas da cachaça Remedin e outros rótulos parceiros dispostos sobre o balcão",
+  "category": "bebidas",
+  "focal": [
+   50,
+   60
+  ]
+ },
+ "rotulos-mesa": {
+  "hash": "1fed8767a5",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Garrafas de cachaça artesanal em primeiro plano diante do acervo iluminado",
+  "category": "bebidas",
+  "focal": [
+   50,
+   55
+  ]
+ },
+ "rotulo-boi": {
+  "hash": "eb3234963d",
+  "width": 1484,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1484
+  ],
+  "alt": "Garrafa e embalagem ilustrada de cachaça sobre a prateleira de madeira",
+  "category": "bebidas",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "rotulo-garrafa": {
+  "hash": "1ea9cf8e6d",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Garrafa de cachaça com rótulo colorido em destaque no balcão",
+  "category": "bebidas",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "barril-amburana": {
+  "hash": "f660ce1d0d",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Barril de carvalho com a marca Esquina da Cachaça gravada e a inscrição Amburana, em estrutura metálica verde",
+  "category": "barris",
+  "focal": [
+   45,
+   50
+  ]
+ },
+ "torre-barris": {
+  "hash": "27c6e3ce16",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Torre metálica verde com barris de envelhecimento gravados com o logotipo da Esquina da Cachaça",
+  "category": "barris",
+  "focal": [
+   40,
+   45
+  ]
+ },
+ "barris-salao": {
+  "hash": "5ebaa103ce",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Barris de madeira empilhados em estrutura verde no salão",
+  "category": "barris",
+  "focal": [
+   50,
+   45
+  ]
+ },
+ "equipe-mesa": {
+  "hash": "58a8d5a742",
+  "width": 2400,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600,
+   2400
+  ],
+  "alt": "Equipe da Esquina da Cachaça reunida à mesa com garrafas de cachaça, diante das prateleiras iluminadas",
+  "category": "pessoas",
+  "focal": [
+   50,
+   40
+  ]
+ },
+ "equipe-vertical": {
+  "hash": "4ba72a97be",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Equipe da Esquina da Cachaça à mesa de madeira no salão, com o acervo ao fundo",
+  "category": "pessoas",
+  "focal": [
+   50,
+   40
+  ]
+ },
+ "equipe-barris": {
+  "hash": "7b4d50f487",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Chef de dólmã verde e anfitrião de camisa caqui de braços cruzados ao lado da torre de barris",
+  "category": "pessoas",
+  "focal": [
+   50,
+   35
+  ]
+ },
+ "anotacoes": {
+  "hash": "95660e502c",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Anfitrião sorridente fazendo anotações à mesa, com a torre de barris ao lado",
+  "category": "pessoas",
+  "focal": [
+   55,
+   50
+  ]
+ },
+ "charcutaria-panela": {
+  "hash": "42b833ab87",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Linguiça artesanal fatiada servida em panelinha de alumínio sobre tábua de madeira",
+  "category": "gastronomia",
+  "focal": [
+   50,
+   55
+  ]
+ },
+ "charcutaria-detalhe": {
+  "hash": "78d552e85c",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Close da linguiça artesanal fatiada, com textura e cor do embutido em destaque",
+  "category": "gastronomia",
+  "focal": [
+   55,
+   45
+  ]
+ },
+ "dose-servida": {
+  "hash": "f4312837ed",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Atendente segurando garrafa de cachaça de rótulo indígena e dosador de aço",
+  "category": "bebidas",
+  "focal": [
+   45,
+   45
+  ]
+ },
+ "copo-garrafa": {
+  "hash": "5f2aef3292",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Copo com bebida espumada ao lado de garrafa de cachaça sobre o balcão de inox",
+  "category": "bebidas",
+  "focal": [
+   45,
+   55
+  ]
+ },
+ "revista-materia": {
+  "hash": "14e9717c3c",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Revista aberta em reportagem sobre a Esquina da Cachaça, sobre mesa de palha trançada",
+  "category": "detalhes",
+  "focal": [
+   50,
+   40
+  ]
+ },
+ "revista-garrafa": {
+  "hash": "0da4296307",
+  "width": 1600,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Reportagem impressa sobre a Esquina da Cachaça ao lado de uma garrafa de cachaça",
+  "category": "detalhes",
+  "focal": [
+   50,
+   45
+  ]
+ },
+ "retrato-clayton": {
+  "hash": "5b64e44967",
+  "width": 1521,
+  "height": 1996,
+  "widths": [
+   480,
+   768,
+   1080,
+   1521
+  ],
+  "alt": "Retrato de Clayton Machado sentado à mesa diante do acervo de cachaças",
+  "category": "fundadores",
+  "focal": [
+   50,
+   30
+  ]
+ },
+ "retrato-joao": {
+  "hash": "ed8d254a70",
+  "width": 1521,
+  "height": 1997,
+  "widths": [
+   480,
+   768,
+   1080,
+   1521
+  ],
+  "alt": "Retrato de João Faria sentado à mesa diante do acervo de cachaças",
+  "category": "fundadores",
+  "focal": [
+   50,
+   30
+  ]
+ },
+ "retrato-diego": {
+  "hash": "71f29015b7",
+  "width": 1066,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1066
+  ],
+  "alt": "Retrato de Diego Peixoto Jacob sorrindo, de camisa xadrez e avental de couro, na cozinha",
+  "category": "fundadores",
+  "focal": [
+   50,
+   45
+  ]
+ },
+ "fachada-letreiro": {
+  "hash": "75707952f8",
+  "width": 960,
+  "height": 1280,
+  "widths": [
+   480,
+   768,
+   960
+  ],
+  "alt": "Letreiro em madeira Esquina da Cachaça Centro Cultural Etílico sobre estante com garrafas",
+  "category": "ambiente",
+  "focal": [
+   50,
+   35
+  ]
+ },
+ "alambique-cobre": {
+  "hash": "44e44780a2",
+  "width": 960,
+  "height": 1280,
+  "widths": [
+   480,
+   768,
+   960
+  ],
+  "alt": "Alambique de cobre em exposição sobre base de tijolos, com a bandeira da Esquina da Cachaça ao fundo",
+  "category": "ambiente",
+  "focal": [
+   50,
+   55
+  ]
+ },
+ "sala-de-blend": {
+  "hash": "1365dd83d4",
+  "width": 960,
+  "height": 1280,
+  "widths": [
+   480,
+   768,
+   960
+  ],
+  "alt": "Entrada da Sala de Blend com bancada de madeira e banquetas",
+  "category": "ambiente",
+  "focal": [
+   50,
+   40
+  ]
+ },
+ "escada-so-trem-bao": {
+  "hash": "3bdf611261",
+  "width": 960,
+  "height": 1280,
+  "widths": [
+   480,
+   768,
+   960
+  ],
+  "alt": "Escada com degraus decorados com azulejos e frases mineiras como Só trem bão",
+  "category": "ambiente",
+  "focal": [
+   50,
+   60
+  ]
+ },
+ "salao-verde": {
+  "hash": "fa35504501",
+  "width": 960,
+  "height": 1280,
+  "widths": [
+   480,
+   768,
+   960
+  ],
+  "alt": "Salão com paredes verdes, mesas de madeira e toalhas listradas em vermelho",
+  "category": "ambiente",
+  "focal": [
+   50,
+   55
+  ]
+ },
+ "barris-parede": {
+  "hash": "d74eca19c4",
+  "width": 960,
+  "height": 1280,
+  "widths": [
+   480,
+   768,
+   960
+  ],
+  "alt": "Barris em estrutura verde junto à parede de tijolos",
+  "category": "barris",
+  "focal": [
+   50,
+   45
+  ]
+ },
+ "caneca-logo": {
+  "hash": "1d75a18df0",
+  "width": 960,
+  "height": 1280,
+  "widths": [
+   480,
+   768,
+   960
+  ],
+  "alt": "Mão segurando caneca de cerâmica com o logotipo da Esquina da Cachaça diante de painel de canavial",
+  "category": "detalhes",
+  "focal": [
+   50,
+   55
+  ]
+ },
+ "cozinha-arco": {
+  "hash": "e2dfc31d09",
+  "width": 960,
+  "height": 1280,
+  "widths": [
+   480,
+   768,
+   960
+  ],
+  "alt": "Passagem da cozinha em arco verde com pintura de canavial e balcão de madeira",
+  "category": "ambiente",
+  "focal": [
+   50,
+   55
+  ]
+ },
+ "bar-luminarias": {
+  "hash": "a6152186c2",
+  "width": 960,
+  "height": 1280,
+  "widths": [
+   480,
+   768,
+   960
+  ],
+  "alt": "Bar com luminárias pendentes, letreiro da Esquina e plantas tropicais",
+  "category": "ambiente",
+  "focal": [
+   50,
+   40
+  ]
+ },
+ "mural-historia": {
+  "hash": "16cb331135",
+  "width": 960,
+  "height": 1280,
+  "widths": [
+   480,
+   768,
+   960
+  ],
+  "alt": "Parede verde com painel ilustrado e barris de madeira em primeiro plano",
+  "category": "ambiente",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "mesa-tabuleiro": {
+  "hash": "43eb207fd2",
+  "width": 960,
+  "height": 1280,
+  "widths": [
+   480,
+   768,
+   960
+  ],
+  "alt": "Mesa de madeira com tampo de vidro diante de estantes de cachaças",
+  "category": "ambiente",
+  "focal": [
+   50,
+   55
+  ]
+ },
+ "acervo-balcao": {
+  "hash": "9f2711d56c",
+  "width": 960,
+  "height": 1280,
+  "widths": [
+   480,
+   768,
+   960
+  ],
+  "alt": "Balcão e acervo de cachaças vistos do salão",
+  "category": "ambiente",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "momento-brinde-estande": {
+  "hash": "6a16611551",
+  "width": 1200,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1200
+  ],
+  "alt": "Brinde com cachaça entre amigos em estande de evento",
+  "category": "momentos",
+  "focal": [
+   50,
+   40
+  ]
+ },
+ "momento-selfie-brinde": {
+  "hash": "8bca2473b0",
+  "width": 1200,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1200
+  ],
+  "alt": "Dois amigos sorrindo com copo e garrafa de cachaça",
+  "category": "momentos",
+  "focal": [
+   50,
+   40
+  ]
+ },
+ "momento-pescaria-margem": {
+  "hash": "d87d230e70",
+  "width": 1200,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1200
+  ],
+  "alt": "Pescador exibindo peixe à beira do rio, sob as árvores",
+  "category": "momentos",
+  "focal": [
+   50,
+   45
+  ]
+ },
+ "momento-tucunare": {
+  "hash": "b1f30d534e",
+  "width": 1200,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1200
+  ],
+  "alt": "Pescador sorridente segurando tucunaré na beira do rio",
+  "category": "momentos",
+  "focal": [
+   50,
+   45
+  ]
+ },
+ "momento-gole": {
+  "hash": "1d8788ebd2",
+  "width": 1200,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1200
+  ],
+  "alt": "Amigo bebendo direto da garrafa em clima de brincadeira",
+  "category": "momentos",
+  "focal": [
+   50,
+   40
+  ]
+ },
+ "momento-premiacao": {
+  "hash": "1f3bb710de",
+  "width": 1200,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1200
+  ],
+  "alt": "Dois homens posando em palco de premiação de evento do setor",
+  "category": "momentos",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "momento-evento-grupo": {
+  "hash": "16cc70247b",
+  "width": 1600,
+  "height": 1200,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Grupo reunido para foto em evento",
+  "category": "momentos",
+  "focal": [
+   50,
+   45
+  ]
+ },
+ "momento-certificados": {
+  "hash": "c1874958cb",
+  "width": 1600,
+  "height": 1200,
+  "widths": [
+   480,
+   768,
+   1080,
+   1600
+  ],
+  "alt": "Grupo no palco segurando certificados em cerimônia",
+  "category": "momentos",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "momento-gravacao-alambique": {
+  "hash": "44baab84e1",
+  "width": 1200,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1200
+  ],
+  "alt": "Gravação de entrevista em vídeo no espaço do alambique",
+  "category": "momentos",
+  "focal": [
+   50,
+   45
+  ]
+ },
+ "momento-entrevista-alambique": {
+  "hash": "88be4e5970",
+  "width": 900,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   900
+  ],
+  "alt": "Entrevista ao lado do alambique de cobre",
+  "category": "momentos",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "momento-dourado-barco": {
+  "hash": "570592fa22",
+  "width": 900,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   900
+  ],
+  "alt": "Pescador exibindo dourado a bordo de barco",
+  "category": "momentos",
+  "focal": [
+   50,
+   40
+  ]
+ },
+ "momento-dourado-rio": {
+  "hash": "a459165f29",
+  "width": 1200,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1200
+  ],
+  "alt": "Pescador com dourado em barco no rio",
+  "category": "momentos",
+  "focal": [
+   50,
+   40
+  ]
+ },
+ "momento-pesca-noturna": {
+  "hash": "43d7ace5a8",
+  "width": 1080,
+  "height": 735,
+  "widths": [
+   480,
+   768,
+   1080
+  ],
+  "alt": "Pesca noturna com peixe de couro exibido na água",
+  "category": "momentos",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "momento-pesca-jovem": {
+  "hash": "10a89454d0",
+  "width": 960,
+  "height": 720,
+  "widths": [
+   480,
+   768,
+   960
+  ],
+  "alt": "Jovem pescador segurando peixe grande no barco",
+  "category": "momentos",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "momento-pesca-barco": {
+  "hash": "6e96aedd9c",
+  "width": 960,
+  "height": 720,
+  "widths": [
+   480,
+   768,
+   960
+  ],
+  "alt": "Pescador com peixe a bordo em dia de sol",
+  "category": "momentos",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "momento-garrafa-remedin": {
+  "hash": "c6a2e2a89f",
+  "width": 1200,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1200
+  ],
+  "alt": "Dois amigos exibindo garrafa e embalagem da cachaça Remedin",
+  "category": "momentos",
+  "focal": [
+   50,
+   45
+  ]
+ },
+ "momento-estudio": {
+  "hash": "33a666d4b8",
+  "width": 900,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   900
+  ],
+  "alt": "Bastidores de gravação em estúdio de televisão",
+  "category": "momentos",
+  "focal": [
+   50,
+   45
+  ]
+ },
+ "momento-pesca-noite": {
+  "hash": "c06a717f91",
+  "width": 1200,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1200
+  ],
+  "alt": "Jovem exibindo peixe à noite na beira do lago",
+  "category": "momentos",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "momento-carne-cachaca": {
+  "hash": "d47ea1b918",
+  "width": 1200,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1200
+  ],
+  "alt": "Anfitrião segurando garrafa de cachaça e tábua com carne",
+  "category": "momentos",
+  "focal": [
+   50,
+   45
+  ]
+ },
+ "momento-selfie-evento": {
+  "hash": "db43fd9f23",
+  "width": 1200,
+  "height": 1600,
+  "widths": [
+   480,
+   768,
+   1080,
+   1200
+  ],
+  "alt": "Visitante fazendo selfie em evento",
+  "category": "momentos",
+  "focal": [
+   50,
+   40
+  ]
+ },
+ "logo-anpaq": {
+  "hash": "69259f983d",
+  "width": 792,
+  "height": 306,
+  "widths": [
+   480,
+   768,
+   792
+  ],
+  "alt": "Logotipo da ANPAQ, Associação Nacional da Cachaça de Alambique",
+  "category": "parceiros",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "logo-lamparina": {
+  "hash": "79829573b6",
+  "width": 799,
+  "height": 490,
+  "widths": [
+   480,
+   768,
+   799
+  ],
+  "alt": "Logotipo da Cachaçaria Lamparina",
+  "category": "parceiros",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "logo-esquina-mineira": {
+  "hash": "f59c137982",
+  "width": 1143,
+  "height": 777,
+  "widths": [
+   480,
+   768,
+   1080,
+   1143
+  ],
+  "alt": "Logotipo do restaurante Esquina Mineira",
+  "category": "parceiros",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "logo-remedin": {
+  "hash": "dd0d8f8973",
+  "width": 600,
+  "height": 460,
+  "widths": [
+   480,
+   600
+  ],
+  "alt": "Logotipo da Cachaça Remedin",
+  "category": "parceiros",
+  "focal": [
+   50,
+   50
+  ]
+ }
+}

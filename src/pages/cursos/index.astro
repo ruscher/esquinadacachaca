@@ -1,0 +1,130 @@
+---
+import ActivityCard from "../../components/ActivityCard.astro";
+import InterestForm from "../../components/InterestForm.astro";
+import PageHero from "../../components/PageHero.astro";
+import Picture from "../../components/Picture.astro";
+import Base from "../../layouts/Base.astro";
+import { listActivities } from "../../lib/content";
+import { picturesBySlug } from "../../lib/media";
+import { getSetting } from "../../lib/settings";
+
+const [courses, settings, pictures] = await Promise.all([listActivities(["course"]), getSetting("courses"), picturesBySlug(["sala-de-blend", "dose-servida"])]);
+const cover = pictures.get("sala-de-blend") ?? null;
+---
+
+<Base title="Cursos" description={`Cursos da Esquina da Cachaça em Brasília: ${settings.modalities.map((modality) => modality.title).join(", ")}. ${settings.agendaNotice}`} image={cover}>
+  <PageHero title="Cursos da Esquina" lead={settings.intro} eyebrow="Formação" picture={cover} trail={[{ href: "/cursos", label: "Cursos" }]} />
+
+  <section class="section surface-white">
+    <div class="container">
+      <p class="agenda-notice">{settings.agendaNotice}</p>
+      {
+        courses.length > 0 ? (
+          <ul class="courses">
+            {courses.map((course) => (
+              <li>
+                <ActivityCard activity={course} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="lead">No momento não há turmas com inscrições abertas. Deixe seu contato e avisaremos sobre as próximas datas.</p>
+        )
+      }
+    </div>
+  </section>
+
+  <section class="section surface-cream" aria-labelledby="modalities-title">
+    <div class="container modalities">
+      <div>
+        <h2 id="modalities-title" class="heading-xl">Formações</h2>
+        <p class="lead">Modalidades para todos os perfis, do curioso ao profissional.</p>
+      </div>
+      <ol class="modalities__list">
+        {
+          settings.modalities.map((modality) => (
+            <li>
+              <h3>{modality.title}</h3>
+              <p class="muted">{modality.description}</p>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </section>
+
+  <section class="section surface-white">
+    <div class="container interest-grid">
+      {pictures.get("dose-servida") && <Picture picture={pictures.get("dose-servida")!} sizes="(min-width: 900px) 40vw, 100vw" class="interest-photo" />}
+      <InterestForm topic="curso" heading="Fique por dentro da agenda" intro="Receba por e-mail a abertura de novas turmas." />
+    </div>
+  </section>
+</Base>
+
+<style>
+  .agenda-notice {
+    margin-block-end: var(--space-l);
+    padding-inline-start: var(--space-s);
+    border-inline-start: 3px solid var(--copper);
+    font-size: var(--step-2);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+    color: var(--green-900);
+  }
+  .courses {
+    display: grid;
+    gap: var(--space-m);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+    padding: 0;
+    list-style: none;
+  }
+  .modalities {
+    display: grid;
+    gap: var(--space-l);
+  }
+  @media (min-width: 900px) {
+    .modalities {
+      grid-template-columns: 0.8fr 1.2fr;
+    }
+  }
+  .modalities__list {
+    display: grid;
+    padding: 0;
+    list-style: none;
+    counter-reset: modality;
+    border-block-start: 1px solid var(--cream-200);
+  }
+  .modalities__list li {
+    display: grid;
+    grid-template-columns: 3rem 1fr;
+    gap: 0.2rem 1rem;
+    padding-block: var(--space-s);
+    border-block-end: 1px solid var(--cream-200);
+    counter-increment: modality;
+  }
+  .modalities__list li::before {
+    content: counter(modality, decimal-leading-zero);
+    grid-row: span 2;
+    font-weight: 700;
+    color: var(--copper-ink);
+  }
+  .modalities__list h3 {
+    font-size: var(--step-1);
+  }
+  .interest-grid {
+    display: grid;
+    gap: var(--space-xl);
+    align-items: center;
+  }
+  @media (min-width: 900px) {
+    .interest-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  .interest-grid :global(.interest-photo) {
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+  }
+</style>

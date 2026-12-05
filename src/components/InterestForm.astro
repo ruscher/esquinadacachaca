@@ -1,0 +1,60 @@
+---
+interface Props {
+  topic: "curso" | "evento";
+  activityId?: string;
+  heading: string;
+  intro: string;
+}
+
+const { topic, activityId, heading, intro } = Astro.props;
+const status = Astro.url.searchParams.get("interesse");
+---
+
+<section class="interest" id="interesse" aria-labelledby="interest-title">
+  <h2 id="interest-title" class="heading-l">{heading}</h2>
+  <p class="muted">{intro}</p>
+  {status === "ok" && <p class="notice" role="status">Recebemos seu interesse. Avisaremos por e-mail quando houver novidades.</p>}
+  {status === "erro" && <p class="notice notice--error" role="alert">Confira o nome e o e-mail e tente de novo.</p>}
+  {status === "limite" && <p class="notice notice--error" role="alert">Muitos envios em pouco tempo. Tente novamente mais tarde.</p>}
+  <form class="interest__form" method="post" action="/api/interesse">
+    <input type="hidden" name="topic" value={topic} />
+    {activityId && <input type="hidden" name="activityId" value={activityId} />}
+    <input type="hidden" name="back" value={Astro.url.pathname} />
+    <div class="honeypot" aria-hidden="true">
+      <label for="interest-website">Deixe em branco</label>
+      <input id="interest-website" name="website" tabindex="-1" autocomplete="off" />
+    </div>
+    <div class="field">
+      <label for="interest-name">Nome</label>
+      <input id="interest-name" name="name" autocomplete="name" required maxlength="120" />
+    </div>
+    <div class="field">
+      <label for="interest-email">E-mail</label>
+      <input id="interest-email" name="email" type="email" autocomplete="email" required maxlength="254" />
+    </div>
+    <div class="field">
+      <label for="interest-message">O que você gostaria de aprender? <span class="field-hint">(opcional)</span></label>
+      <textarea id="interest-message" name="message" maxlength="1000" rows="3"></textarea>
+    </div>
+    <label class="check">
+      <input type="checkbox" name="consent" required />
+      <span>Autorizo a Esquina a me enviar e-mails sobre esta agenda. Veja a <a href="/privacidade">política de privacidade</a>.</span>
+    </label>
+    <button class="button" type="submit">Quero ser avisado</button>
+  </form>
+</section>
+
+<style>
+  .interest {
+    display: grid;
+    gap: var(--space-s);
+  }
+  .interest__form {
+    display: grid;
+    gap: var(--space-s);
+    margin-block-start: var(--space-xs);
+  }
+  .interest__form .button {
+    justify-self: start;
+  }
+</style>

@@ -1,0 +1,16 @@
+name: esquina-da-cachaca
+# Local PostgreSQL for development and tests. Production uses a managed
+# PostgreSQL (see docs/15-DEPLOY-VERCEL.md).
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: esquina
+      POSTGRES_PASSWORD: esquina-dev
+      POSTGRES_DB: esquina
+    ports:
+      - "127.0.0.1:54339:5432"
+    volumes:
+      - esquina-db:/var/lib/postgresql
+volumes:
+  esquina-db:

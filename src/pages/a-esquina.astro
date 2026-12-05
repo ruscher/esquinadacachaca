@@ -1,0 +1,319 @@
+---
+import Icon from "../components/Icon.astro";
+import PageHero from "../components/PageHero.astro";
+import Picture from "../components/Picture.astro";
+import Base from "../layouts/Base.astro";
+import { getFounders, getPage, getPartners } from "../lib/content";
+import { slugify } from "../lib/format";
+import { picturesBySlug } from "../lib/media";
+import { plainText, renderRichText } from "../lib/richtext";
+
+const [page, founders, partners] = await Promise.all([getPage("a-esquina"), getFounders(), getPartners()]);
+if (!page) throw new Error('Page "a-esquina" is missing: run the content seed');
+
+const SPACES = [
+  { title: "Restaurante", text: "Comida brasileira com sugestão de dose para cada prato.", photo: "charcutaria-panela", href: "/restaurante" },
+  { title: "Bar Lamparina", text: "Drinks tradicionais e autorais com cachaça, assinados pela Lamparina.", photo: "dose-servida", href: "/bar-lamparina" },
+  { title: "Empório", text: "Seleção de cachaças, queijos e charcutaria, com kits para presente.", photo: "estante-acervo", href: "/emporio" },
+  { title: "Barris exclusivos", text: "Mais de 20 tipos de barris disponíveis para degustação.", photo: "torre-barris", href: null },
+  { title: "Espaço alambique", text: "O alambique de cobre, coração da cachaça artesanal, em exposição.", photo: "alambique-cobre", href: null },
+  { title: "Sala de Blend", text: "Bancada para provas, cursos e criação de blends.", photo: "sala-de-blend", href: "/cursos" },
+  { title: "Museu da Cachaça", text: "Espaço visual dedicado a contar a história da cachaça.", photo: "mural-historia", href: null },
+  { title: "Biblioteca temática", text: "Livros de coquetelaria, gastronomia e sobre a história da cachaça.", photo: "revista-materia", href: null },
+];
+const VALUES = [
+  { title: "Tradição", text: "Estrutura sólida e clássica." },
+  { title: "Cultura", text: "Referências históricas e artesanais." },
+  { title: "Sofisticação", text: "Cores e equilíbrio visual." },
+  { title: "Autenticidade", text: "Design autoral e simbólico." },
+  { title: "Hospitalidade", text: "Estética acolhedora e harmônica." },
+];
+const pictures = await picturesBySlug([...SPACES.map((space) => space.photo), "equipe-mesa"]);
+const photo = (slug: string) => {
+  const found = pictures.get(slug);
+  if (!found) throw new Error(`Photo "${slug}" is missing from media`);
+  return found;
+};
+const tiers = [
+  { key: "extra_premium", label: "Extra Premium" },
+  { key: "premium", label: "Premium" },
+] as const;
+---
+
+<Base title="A Esquina" description={page.seoDescription ?? page.lead ?? plainText(page.body)} image={page.cover}>
+  <PageHero title={page.title} lead={page.lead} eyebrow="Centro Cultural Etílico" picture={page.cover} trail={[{ href: "/a-esquina", label: "A Esquina" }]} />
+
+  <section class="section surface-white">
+    <div class="container story">
+      <div class="prose story__text" set:html={renderRichText(page.body)} />
+      <aside class="story__aside">
+        <Picture picture={photo("equipe-mesa")} sizes="(min-width: 1000px) 30vw, 100vw" class="story__photo reveal" />
+        <p class="story__caption muted">Uma marca que transforma a cachaça em cultura e o encontro em experiência.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="section surface-cream" id="espacos" aria-labelledby="spaces-title">
+    <div class="container">
+      <h2 id="spaces-title" class="heading-xl spaces-title">Os espaços</h2>
+      <ul class="spaces">
+        {
+          SPACES.map((space) => (
+            <li class="space">
+              <Picture picture={photo(space.photo)} sizes="(min-width: 1100px) 300px, (min-width: 600px) 45vw, 100vw" class="space__photo" />
+              <h3 class="space__title">{space.href ? <a href={space.href}>{space.title}</a> : space.title}</h3>
+              <p class="muted">{space.text}</p>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="section surface-green patterned" aria-labelledby="values-title">
+    <div class="container values">
+      <div>
+        <p class="eyebrow">Personalidade</p>
+        <h2 id="values-title" class="heading-xl">A alma de Minas Gerais, com sofisticação contemporânea e calor humano.</h2>
+      </div>
+      <dl class="values__list">
+        {
+          VALUES.map((value) => (
+            <div>
+              <dt>{value.title}</dt>
+              <dd>{value.text}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+  </section>
+
+  <section class="section surface-white" aria-labelledby="founders-title">
+    <div class="container">
+      <div class="split-heading">
+        <h2 id="founders-title" class="heading-xl">Os fundadores</h2>
+        <a class="text-link" href="/fundadores">Ler as trajetórias</a>
+      </div>
+      <ul class="founders">
+        {
+          founders.map((founder) => (
+            <li>
+              <a href={`/fundadores#${slugify(founder.name)}`} class="founder">
+                {founder.photo && <Picture picture={founder.photo} sizes="(min-width: 900px) 20vw, 45vw" class="founder__photo" />}
+                <span class="founder__name">{founder.name}</span>
+                <span class="founder__title muted">{founder.title}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  {
+    partners.length > 0 && (
+      <section class="section surface-cream" aria-labelledby="partners-title">
+        <div class="container">
+          <div class="split-heading">
+            <h2 id="partners-title" class="heading-xl">Quem caminha com a gente</h2>
+            <a class="text-link" href="/parceiros">Ver parceiros</a>
+          </div>
+          {tiers.map((tier) => {
+            const list = partners.filter((partner) => partner.tier === tier.key);
+            return (
+              list.length > 0 && (
+                <div class="partners-tier">
+                  <h3 class="partners-tier__label">{tier.label}</h3>
+                  <ul class="partners">
+                    {list.map((partner) => (
+                      <li class="partner">
+                        {partner.logo ? <Picture picture={partner.logo} sizes="200px" class="partner__logo" /> : <span>{partner.name}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            );
+          })}
+        </div>
+      </section>
+    )
+  }
+
+  <section class="section--tight surface-white">
+    <div class="container cta">
+      <p class="heading-l">Venha viver a Esquina.</p>
+      <div class="cta__actions">
+        <a class="button" href="/contato">Como chegar <Icon name="arrow" /></a>
+        <a class="button button--ghost" href="/restaurante">Ver o restaurante</a>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .story {
+    display: grid;
+    gap: var(--space-xl);
+  }
+  @media (min-width: 1000px) {
+    .story {
+      grid-template-columns: minmax(0, 1fr) 24rem;
+      align-items: start;
+    }
+    .story__aside {
+      position: sticky;
+      inset-block-start: calc(var(--header-height) + var(--space-m));
+    }
+  }
+  .story__text {
+    font-size: var(--step-1);
+    line-height: 1.6;
+  }
+  .story__text :global(p:first-child::first-letter) {
+    float: left;
+    margin: 0.08em 0.12em 0 0;
+    font-size: 3.4em;
+    font-weight: 800;
+    line-height: 0.8;
+    color: var(--green-800);
+  }
+  .story__aside :global(.story__photo) {
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+  }
+  .story__caption {
+    margin-block-start: var(--space-s);
+    padding-inline-start: var(--space-s);
+    border-inline-start: 2px solid var(--copper);
+    font-weight: 600;
+  }
+  .spaces-title {
+    margin-block-end: var(--space-l);
+  }
+  .spaces {
+    display: grid;
+    gap: var(--space-l) var(--space-m);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+    padding: 0;
+    list-style: none;
+  }
+  .space :global(.space__photo) {
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    margin-block-end: var(--space-s);
+    border-radius: var(--radius-m);
+  }
+  .space__title {
+    font-size: var(--step-1);
+    margin-block-end: 0.3rem;
+  }
+  .space__title a {
+    text-decoration-color: var(--copper);
+  }
+  .values {
+    display: grid;
+    gap: var(--space-l);
+  }
+  @media (min-width: 900px) {
+    .values {
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+    }
+  }
+  .values__list {
+    display: grid;
+    border-block-start: 1px solid rgb(245 240 230 / 18%);
+  }
+  .values__list div {
+    display: grid;
+    grid-template-columns: 10rem 1fr;
+    gap: 1rem;
+    padding-block: 0.9rem;
+    border-block-end: 1px solid rgb(245 240 230 / 18%);
+  }
+  .values__list dt {
+    font-weight: 700;
+    color: var(--copper-light);
+  }
+  .values__list dd {
+    color: var(--cream-muted);
+  }
+  .split-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: var(--space-s);
+    margin-block-end: var(--space-l);
+  }
+  .founders {
+    display: grid;
+    gap: var(--space-m);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    padding: 0;
+    list-style: none;
+  }
+  .founder {
+    display: grid;
+    gap: 0.25rem;
+    text-decoration: none;
+  }
+  .founder :global(.founder__photo) {
+    aspect-ratio: 1;
+    overflow: hidden;
+    margin-block-end: var(--space-xs);
+    border-radius: var(--radius-m);
+  }
+  .founder__name {
+    font-size: var(--step-1);
+    font-weight: 700;
+  }
+  .founder:hover .founder__name {
+    text-decoration: underline;
+    text-decoration-color: var(--copper);
+  }
+  .partners-tier + .partners-tier {
+    margin-block-start: var(--space-l);
+  }
+  .partners-tier__label {
+    margin-block-end: var(--space-s);
+    font-size: var(--step--1);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--copper-ink);
+  }
+  .partners {
+    display: grid;
+    gap: var(--space-s);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+    padding: 0;
+    list-style: none;
+  }
+  .partner {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 3 / 2;
+    padding: var(--space-m);
+    border-radius: var(--radius-m);
+    background: #fff;
+    box-shadow: var(--shadow-soft);
+  }
+  .partner :global(.partner__logo img) {
+    object-fit: contain;
+  }
+  .cta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-m);
+  }
+  .cta__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+  }
+</style>

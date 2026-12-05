@@ -1,0 +1,46 @@
+---
+import { focalClasses, type Picture, srcset } from "../lib/media";
+
+interface Props {
+  picture: Picture;
+  /** Rendered width hint for the browser, e.g. "(min-width: 960px) 50vw, 100vw". */
+  sizes: string;
+  /** The page's largest above-the-fold image: loaded eagerly with high priority. */
+  priority?: boolean;
+  class?: string;
+  /** Empty for decorative images whose meaning is already in the text. */
+  alt?: string;
+}
+
+const { picture, sizes, priority = false, class: className, alt } = Astro.props;
+const fallback = [...picture.variants].sort((a, b) => a.width - b.width).find((variant) => variant.width >= 1080) ?? picture.variants.at(-1);
+const hasAvif = picture.variants.some((variant) => variant.avif);
+---
+
+<picture class:list={["picture", className]}>
+  {hasAvif && <source type="image/avif" srcset={srcset(picture.variants, "avif")} sizes={sizes} />}
+  <source type="image/webp" srcset={srcset(picture.variants, "webp")} sizes={sizes} />
+  <img
+    src={fallback?.webp}
+    alt={alt ?? picture.alt}
+    width={picture.width}
+    height={picture.height}
+    loading={priority ? "eager" : "lazy"}
+    decoding={priority ? "sync" : "async"}
+    fetchpriority={priority ? "high" : "auto"}
+    class={focalClasses(picture)}
+  />
+</picture>
+
+<style>
+  .picture {
+    display: block;
+    block-size: 100%;
+  }
+  .picture img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    object-position: var(--fx, 50%) var(--fy, 50%);
+  }
+</style>

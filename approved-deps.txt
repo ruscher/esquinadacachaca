@@ -1,0 +1,17 @@
+astro
+@astrojs/vercel
+drizzle-orm
+postgres
+zod
+sharp
+nodemailer
+@vercel/blob
+@fontsource-variable/manrope
+@astrojs/check
+typescript
+drizzle-kit
+vitest
+@playwright/test
+@axe-core/playwright
+@biomejs/biome
+@types/node

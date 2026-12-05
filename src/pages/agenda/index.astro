@@ -1,0 +1,50 @@
+---
+import ActivityCard from "../../components/ActivityCard.astro";
+import InterestForm from "../../components/InterestForm.astro";
+import PageHero from "../../components/PageHero.astro";
+import Base from "../../layouts/Base.astro";
+import { listActivities } from "../../lib/content";
+import { getSetting } from "../../lib/settings";
+
+const [items, site] = await Promise.all([listActivities(["event", "experience", "course"], 60), getSetting("site")]);
+---
+
+<Base title="Agenda" description="Agenda cultural da Esquina da Cachaça: eventos, experiências de harmonização, degustações e cursos em Brasília.">
+  <PageHero title="Agenda" lead="Eventos, experiências e cursos da Esquina da Cachaça." trail={[{ href: "/agenda", label: "Agenda" }]} />
+
+  <section class="section surface-white">
+    <div class="container">
+      {
+        items.length > 0 ? (
+          <ul class="agenda">
+            {items.map((item) => (
+              <li>
+                <ActivityCard activity={item} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div class="empty">
+            <p class="lead">A próxima programação está sendo preparada. Acompanhe as novidades no Instagram{site.instagram ? ` @${site.instagram}` : ""} ou deixe seu contato.</p>
+          </div>
+        )
+      }
+    </div>
+  </section>
+
+  <section class="section surface-cream">
+    <div class="container--narrow">
+      <InterestForm topic="evento" heading="Avise-me sobre a agenda" intro="Receba por e-mail os próximos eventos e experiências." />
+    </div>
+  </section>
+</Base>
+
+<style>
+  .agenda {
+    display: grid;
+    gap: var(--space-m);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+    padding: 0;
+    list-style: none;
+  }
+</style>

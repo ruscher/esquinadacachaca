@@ -1,0 +1,240 @@
+---
+import { whatsappLink } from "../lib/settings";
+import Icon from "./Icon.astro";
+import Logo from "./Logo.astro";
+
+interface Props {
+  overlay: boolean;
+  whatsapp: string;
+}
+
+const { overlay, whatsapp } = Astro.props;
+const path = Astro.url.pathname;
+const NAV = [
+  { href: "/a-esquina", label: "A Esquina" },
+  { href: "/restaurante", label: "Restaurante" },
+  { href: "/cursos", label: "Cursos" },
+  { href: "/agenda", label: "Agenda" },
+  { href: "/clube", label: "Clube" },
+  { href: "/pingou-noticia", label: "Pingou Notícia" },
+  { href: "/contato", label: "Contato" },
+];
+const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`);
+---
+
+<header class:list={["site-header", { "site-header--overlay": overlay }]}>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <div class="site-header__inner container">
+    <a class="site-header__brand" href="/" aria-label="Esquina da Cachaça, página inicial">
+      <Logo class="site-header__logo" label="" />
+    </a>
+
+    <button class="site-header__toggle" type="button" popovertarget="site-menu" aria-label="Abrir menu">
+      <Icon name="menu" size={26} />
+    </button>
+
+    <nav id="site-menu" class="site-menu" popover aria-label="Principal">
+      <button class="site-menu__close" type="button" popovertarget="site-menu" popovertargetaction="hide" aria-label="Fechar menu">
+        <Icon name="close" size={26} />
+      </button>
+      <ul class="site-menu__list">
+        {
+          NAV.map((item) => (
+            <li>
+              <a class="site-menu__link" href={item.href} aria-current={isCurrent(item.href) ? "page" : undefined}>
+                {item.label}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+      <a class="button button--light button--small site-menu__cta" href={whatsappLink(whatsapp, "Olá! Gostaria de reservar uma mesa na Esquina da Cachaça.")} rel="noopener" target="_blank">
+        Reservar mesa
+      </a>
+    </nav>
+  </div>
+</header>
+
+<style>
+  .skip-link {
+    position: absolute;
+    inset-inline-start: var(--gutter);
+    inset-block-start: -4rem;
+    z-index: 100;
+    padding: 0.75rem 1rem;
+    background: var(--warm-white);
+    color: var(--green-900);
+    font-weight: 700;
+    border-radius: var(--radius-s);
+  }
+  .skip-link:focus-visible {
+    inset-block-start: 0.75rem;
+  }
+  .site-header {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 50;
+    color: var(--cream);
+    background: var(--green-900);
+  }
+  .site-header__inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-m);
+    min-block-size: var(--header-height);
+  }
+  .site-header__brand {
+    display: block;
+    flex-shrink: 0;
+    border-radius: var(--radius-s);
+  }
+  .site-header__brand :global(.site-header__logo) {
+    inline-size: clamp(6.75rem, 6rem + 2vw, 8rem);
+  }
+  .site-header__toggle,
+  .site-menu__close {
+    display: grid;
+    place-items: center;
+    inline-size: 3rem;
+    block-size: 3rem;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  /* Over the home hero: transparent, turning solid as the page scrolls. */
+  .site-header--overlay {
+    position: absolute;
+    inset-inline: 0;
+    background: linear-gradient(rgb(20 30 22 / 55%), transparent);
+  }
+  @supports (animation-timeline: scroll()) {
+    .site-header--overlay {
+      position: fixed;
+      animation: header-solid linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 40vh;
+    }
+    @keyframes header-solid {
+      to {
+        background-color: var(--green-900);
+        box-shadow: 0 1px 0 rgb(0 0 0 / 15%);
+      }
+    }
+    /* The hero shows the full logo; the header's wordmark appears once it scrolls away. */
+    .site-header--overlay .site-header__brand {
+      animation: header-logo linear both;
+      animation-timeline: scroll(root);
+      animation-range: 20vh 50vh;
+    }
+    @keyframes header-logo {
+      from {
+        opacity: 0;
+        visibility: hidden;
+      }
+      to {
+        opacity: 1;
+        visibility: visible;
+      }
+    }
+  }
+
+  /* Small screens: the menu is a popover sheet (light dismiss and Esc for free). */
+  .site-menu {
+    inset: 0 0 0 auto;
+    inline-size: min(24rem, 100%);
+    block-size: 100dvh;
+    max-block-size: none;
+    margin: 0;
+    padding: var(--space-m) var(--gutter) var(--space-l);
+    border: 0;
+    background: var(--green-900);
+    color: var(--cream);
+    overflow-y: auto;
+  }
+  .site-menu:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-l);
+  }
+  .site-menu::backdrop {
+    background: rgb(15 22 17 / 55%);
+  }
+  .site-menu__close {
+    align-self: flex-end;
+  }
+  .site-menu__list {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 0.25rem;
+  }
+  .site-menu__link {
+    display: block;
+    padding-block: 0.65rem;
+    font-size: var(--step-2);
+    font-weight: 600;
+    text-decoration: none;
+    border-block-end: 1px solid rgb(245 240 230 / 12%);
+  }
+  .site-menu__link[aria-current="page"] {
+    color: var(--copper-light);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .site-menu:popover-open {
+      animation: menu-in 0.35s var(--ease-out);
+    }
+    @keyframes menu-in {
+      from {
+        transform: translateX(24px);
+        opacity: 0;
+      }
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .site-header__toggle,
+    .site-menu__close {
+      display: none;
+    }
+    .site-menu {
+      all: unset;
+      display: flex;
+      align-items: center;
+      gap: var(--space-l);
+    }
+    .site-menu__list {
+      display: flex;
+      gap: clamp(1rem, 0.2rem + 1.3vw, 1.9rem);
+    }
+    .site-menu__link {
+      position: relative;
+      padding-block: 0.5rem;
+      font-size: 0.92rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      border: 0;
+    }
+    .site-menu__link::after {
+      content: "";
+      position: absolute;
+      inset-inline: 0;
+      inset-block-end: 0.15rem;
+      block-size: 1px;
+      background: var(--copper);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.35s var(--ease-out);
+    }
+    .site-menu__link:hover::after,
+    .site-menu__link[aria-current="page"]::after {
+      transform: scaleX(1);
+    }
+    .site-menu__link[aria-current="page"] {
+      color: inherit;
+    }
+  }
+</style>

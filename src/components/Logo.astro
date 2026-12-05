@@ -1,0 +1,40 @@
+---
+// The official vectors (public/brand) are used as a CSS mask and painted with
+// currentColor, so one file serves the green, cream and black versions.
+interface Props {
+  variant?: "wordmark" | "casarao";
+  class?: string;
+  /** Empty when the surrounding link or heading already names the brand. */
+  label?: string;
+}
+const { variant = "wordmark", class: className, label = "Esquina da Cachaça, Centro Cultural Etílico" } = Astro.props;
+---
+
+<span
+  class:list={["logo", `logo--${variant}`, className]}
+  role={label ? "img" : undefined}
+  aria-label={label || undefined}
+  aria-hidden={label ? undefined : "true"}
+></span>
+
+<style>
+  .logo {
+    display: block;
+    background: currentColor;
+    mask: var(--logo-src) no-repeat center / contain;
+  }
+  .logo--wordmark {
+    --logo-src: url("/brand/logo-wordmark.svg");
+    aspect-ratio: 273.92 / 119.7;
+  }
+  .logo--casarao {
+    --logo-src: url("/brand/logo-casarao.svg");
+    aspect-ratio: 273.92 / 254.48;
+  }
+  @media (forced-colors: active) {
+    .logo {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
+  }
+</style>

@@ -1,0 +1,40 @@
+---
+import { and, eq, isNull } from "drizzle-orm";
+import PageHero from "../../components/PageHero.astro";
+import { db } from "../../db";
+import { newsletterSubscriptions } from "../../db/schema";
+import Base from "../../layouts/Base.astro";
+import { validUnsubscribe } from "../../lib/newsletter";
+
+// Unsubscribe links in newsletter e-mails: GET shows a button, POST unsubscribes,
+// so link scanners in mail clients do not unsubscribe people by prefetching.
+const email = (Astro.url.searchParams.get("e") ?? "").toLowerCase();
+const valid = validUnsubscribe(email, Astro.url.searchParams.get("s") ?? "");
+let done = false;
+if (Astro.request.method === "POST" && valid) {
+  await db
+    .update(newsletterSubscriptions)
+    .set({ unsubscribedAt: new Date() })
+    .where(and(eq(newsletterSubscriptions.email, email), isNull(newsletterSubscriptions.unsubscribedAt)));
+  done = true;
+}
+---
+
+<Base title="Cancelar newsletter" description="Cancelar o recebimento da newsletter Pingou Notícia." noindex cacheable={false}>
+  <PageHero title="Newsletter Pingou Notícia" lead={done ? "Pronto: você não receberá mais nossos e-mails." : "Deseja deixar de receber nossos e-mails?"} />
+  <section class="section surface-white">
+    <div class="container--narrow">
+      {
+        !valid ? (
+          <p class="lead">Este link de cancelamento é inválido. Escreva para nós pela página de contato e removeremos seu e-mail.</p>
+        ) : done ? (
+          <a class="button" href="/">Voltar ao início</a>
+        ) : (
+          <form method="post">
+            <button class="button" type="submit">Cancelar inscrição</button>
+          </form>
+        )
+      }
+    </div>
+  </section>
+</Base>

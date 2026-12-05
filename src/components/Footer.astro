@@ -1,0 +1,252 @@
+---
+import type { SettingValue } from "../lib/settings";
+import { whatsappLink } from "../lib/settings";
+import Icon from "./Icon.astro";
+import Logo from "./Logo.astro";
+
+interface Props {
+  site: SettingValue<"site">;
+  signature: string;
+}
+
+const { site, signature } = Astro.props;
+const newsletter = Astro.url.searchParams.get("newsletter");
+const year = new Date().getFullYear();
+---
+
+<footer class="site-footer surface-green patterned">
+  <div class="container site-footer__grid">
+    <div class="site-footer__brand">
+      <Logo variant="casarao" class="site-footer__logo" />
+      <p>{signature}</p>
+      <ul class="site-footer__social" aria-label="Redes sociais">
+        {
+          site.instagram && (
+            <li>
+              <a href={`https://www.instagram.com/${site.instagram}`} rel="noopener" target="_blank" aria-label={`Instagram @${site.instagram}`}>
+                <Icon name="instagram" />
+              </a>
+            </li>
+          )
+        }
+        {
+          site.facebook && (
+            <li>
+              <a href={`https://www.facebook.com/${site.facebook}`} rel="noopener" target="_blank" aria-label="Facebook">
+                <Icon name="facebook" />
+              </a>
+            </li>
+          )
+        }
+        <li>
+          <a href={whatsappLink(site.whatsapp)} rel="noopener" target="_blank" aria-label={`WhatsApp ${site.phoneDisplay}`}>
+            <Icon name="whatsapp" />
+          </a>
+        </li>
+      </ul>
+    </div>
+
+    <nav class="site-footer__col" aria-label="Rodapé">
+      <h2 class="site-footer__title">Navegue</h2>
+      <ul>
+        <li><a href="/a-esquina">A Esquina</a></li>
+        <li><a href="/restaurante">Restaurante</a></li>
+        <li><a href="/bar-lamparina">Bar Lamparina</a></li>
+        <li><a href="/emporio">Empório</a></li>
+        <li><a href="/fundadores">Fundadores</a></li>
+        <li><a href="/cursos">Cursos</a></li>
+        <li><a href="/agenda">Agenda</a></li>
+        <li><a href="/clube">Clube</a></li>
+        <li><a href="/pingou-noticia">Pingou Notícia</a></li>
+        <li><a href="/galeria">Galeria</a></li>
+        <li><a href="/parceiros">Parceiros</a></li>
+      </ul>
+    </nav>
+
+    <div class="site-footer__col">
+      <h2 class="site-footer__title">Visite</h2>
+      <address>
+        {site.street}<br />
+        {site.district}, {site.city}/{site.region}
+      </address>
+      {
+        site.hours.map((slot) => (
+          <p>
+            {slot.days}
+            <br />
+            {slot.time}
+          </p>
+        ))
+      }
+      <p>
+        <a href={`mailto:${site.email}`}>{site.email}</a><br />
+        <a href={whatsappLink(site.whatsapp)} rel="noopener" target="_blank">{site.phoneDisplay}</a>
+      </p>
+    </div>
+
+    <div class="site-footer__col" id="newsletter">
+      <h2 class="site-footer__title">Newsletter Pingou Notícia</h2>
+      <p>Novidades, cursos e eventos da Esquina no seu e-mail.</p>
+      {newsletter === "ok" && <p class="site-footer__status" role="status">Inscrição confirmada. Obrigado!</p>}
+      {newsletter === "erro" && <p class="site-footer__status" role="status">Não foi possível inscrever este e-mail. Confira o endereço.</p>}
+      <form class="site-footer__form" method="post" action="/api/newsletter">
+        <input type="hidden" name="back" value={Astro.url.pathname} />
+        <label class="visually-hidden" for="newsletter-email">E-mail</label>
+        <input id="newsletter-email" type="email" name="email" required autocomplete="email" placeholder="seu@email.com" maxlength="254" />
+        <label class="site-footer__consent">
+          <input type="checkbox" name="consent" value="1" required />
+          <span>Aceito receber e-mails da Esquina. Posso cancelar quando quiser (<a href="/privacidade">privacidade</a>).</span>
+        </label>
+        <button class="button button--light button--small" type="submit">Inscrever</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="container site-footer__bottom">
+    <p>© {year} Esquina da Cachaça. Centro Cultural Etílico.</p>
+    <p class="site-footer__legal">
+      <a href="/privacidade">Privacidade</a>
+      <a href="/cookies">Cookies</a>
+      <a href="/termos">Termos de uso</a>
+      <a href="/cancelamento">Cancelamento</a>
+      <a href="/reembolso">Reembolso</a>
+      <a href="/consumo-responsavel">Consumo responsável</a>
+    </p>
+    <p>Beba com moderação. Venda proibida para menores de 18 anos.</p>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    padding-block: var(--space-xl) var(--space-m);
+    font-size: var(--step--1);
+  }
+  .site-footer a {
+    text-decoration: none;
+  }
+  .site-footer a:hover {
+    text-decoration: underline;
+  }
+  .site-footer__grid {
+    display: grid;
+    gap: var(--space-l);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  }
+  @media (min-width: 1000px) {
+    .site-footer__grid {
+      grid-template-columns: 1.3fr 0.8fr 1fr 1.3fr;
+    }
+  }
+  .site-footer__brand :global(.site-footer__logo) {
+    inline-size: 9.5rem;
+    color: var(--cream);
+    margin-block-end: var(--space-s);
+  }
+  .site-footer__brand p {
+    max-width: 30ch;
+    color: var(--cream-muted);
+  }
+  .site-footer__social {
+    display: flex;
+    gap: 0.5rem;
+    margin-block-start: var(--space-m);
+    padding: 0;
+    list-style: none;
+  }
+  .site-footer__social a {
+    display: grid;
+    place-items: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    border: 1px solid rgb(245 240 230 / 25%);
+    border-radius: 50%;
+    transition: border-color 0.25s var(--ease-out), color 0.25s var(--ease-out);
+  }
+  .site-footer__social a:hover {
+    border-color: var(--copper-light);
+    color: var(--copper-light);
+  }
+  .site-footer__title {
+    margin-block-end: var(--space-s);
+    font-size: var(--step--1);
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--copper-light);
+  }
+  .site-footer__col ul {
+    display: grid;
+    gap: 0.45rem;
+    padding: 0;
+    list-style: none;
+  }
+  .site-footer__col p,
+  .site-footer__col address {
+    font-style: normal;
+    color: var(--cream-muted);
+  }
+  .site-footer__col p + p,
+  .site-footer__col address + p {
+    margin-block-start: var(--space-s);
+  }
+  .site-footer__col a {
+    color: var(--cream);
+  }
+  .site-footer__form {
+    display: grid;
+    gap: var(--space-xs);
+    margin-block-start: var(--space-s);
+  }
+  .site-footer__form input[type="email"] {
+    min-block-size: 3rem;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid rgb(245 240 230 / 30%);
+    border-radius: var(--radius-s);
+    background: rgb(245 240 230 / 8%);
+    color: var(--cream);
+  }
+  .site-footer__form input::placeholder {
+    color: rgb(245 240 230 / 60%);
+  }
+  .site-footer__form button {
+    justify-self: start;
+  }
+  .site-footer__consent {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.6rem;
+    color: var(--cream-muted);
+    line-height: 1.45;
+  }
+  .site-footer__consent input {
+    inline-size: 1.15rem;
+    block-size: 1.15rem;
+    margin-block-start: 0.15rem;
+    accent-color: var(--copper);
+  }
+  .site-footer__consent a {
+    text-decoration: underline;
+  }
+  .site-footer__col .site-footer__status {
+    font-weight: 600;
+    color: var(--cream);
+  }
+  .site-footer__bottom {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-s) var(--space-l);
+    margin-block-start: var(--space-xl);
+    padding-block-start: var(--space-m);
+    border-block-start: 1px solid rgb(245 240 230 / 14%);
+    color: var(--cream-muted);
+  }
+  .site-footer__legal {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.1rem;
+  }
+  .site-footer__legal a {
+    color: var(--cream-muted);
+  }
+</style>

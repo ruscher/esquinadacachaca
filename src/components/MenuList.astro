@@ -1,0 +1,110 @@
+---
+import type { getMenu } from "../lib/content";
+import { formatMoney } from "../lib/format";
+import Picture from "./Picture.astro";
+
+interface Props {
+  menu: Awaited<ReturnType<typeof getMenu>>;
+  headingLevel?: "h2" | "h3";
+}
+
+const { menu, headingLevel = "h2" } = Astro.props;
+const Heading = headingLevel;
+const ItemHeading = headingLevel === "h2" ? "h3" : "h4";
+---
+
+<div class="menu">
+  {
+    menu.map((category) => (
+      <section class="menu__category" aria-labelledby={`menu-${category.id}`}>
+        <Heading id={`menu-${category.id}`} class="menu__category-title">
+          {category.name}
+        </Heading>
+        {category.description && <p class="muted">{category.description}</p>}
+        <ul class="menu__items">
+          {category.items.map((item) => (
+            <li class:list={["menu__item", { "menu__item--photo": item.photo }]}>
+              {item.photo && <Picture picture={item.photo} sizes="96px" class="menu__photo" />}
+              <div class="menu__text">
+                <p class="menu__line">
+                  <ItemHeading class="menu__name">{item.name}</ItemHeading>
+                  {item.priceCents !== null && <span class="menu__price">{formatMoney(item.priceCents)}</span>}
+                </p>
+                {item.description && <p class="menu__description">{item.description}</p>}
+                {item.pairing && (
+                  <p class="menu__pairing">
+                    <span>Harmoniza com</span> {item.pairing}
+                  </p>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+</div>
+
+<style>
+  .menu {
+    display: grid;
+    gap: var(--space-xl);
+  }
+  .menu__category-title {
+    padding-block-end: var(--space-xs);
+    margin-block-end: var(--space-s);
+    font-size: var(--step-2);
+    border-block-end: 2px solid var(--copper);
+  }
+  .menu__items {
+    display: grid;
+    gap: var(--space-m);
+    padding: 0;
+    list-style: none;
+  }
+  .menu__item--photo {
+    display: grid;
+    grid-template-columns: 6rem 1fr;
+    gap: var(--space-s);
+    align-items: start;
+  }
+  .menu__item :global(.menu__photo) {
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: var(--radius-s);
+  }
+  .menu__line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+  }
+  .menu__line::after {
+    content: "";
+    flex: 1;
+    order: 1;
+    border-block-end: 1px dotted color-mix(in srgb, var(--wood) 50%, transparent);
+  }
+  .menu__name {
+    font-size: var(--step-1);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .menu__price {
+    order: 2;
+    font-weight: 700;
+    color: var(--green-800);
+    white-space: nowrap;
+  }
+  .menu__description {
+    margin-block-start: 0.25rem;
+    color: var(--wood);
+  }
+  .menu__pairing {
+    margin-block-start: 0.35rem;
+    font-size: var(--step--1);
+  }
+  .menu__pairing span {
+    font-weight: 700;
+    color: var(--copper-ink);
+  }
+</style>

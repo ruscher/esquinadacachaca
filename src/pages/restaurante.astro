@@ -1,0 +1,159 @@
+---
+import Icon from "../components/Icon.astro";
+import MenuList from "../components/MenuList.astro";
+import PageHero from "../components/PageHero.astro";
+import Picture from "../components/Picture.astro";
+import VisitInfo from "../components/VisitInfo.astro";
+import Base from "../layouts/Base.astro";
+import { getFounders, getMenu, getPage } from "../lib/content";
+import { slugify } from "../lib/format";
+import { picturesBySlug } from "../lib/media";
+import { plainText, renderRichText } from "../lib/richtext";
+import { getSetting, whatsappLink } from "../lib/settings";
+
+const [page, menu, site, founders] = await Promise.all([getPage("restaurante"), getMenu(), getSetting("site"), getFounders()]);
+if (!page) throw new Error('Page "restaurante" is missing: run the content seed');
+const chef = founders.find((founder) => founder.name === "Diego Peixoto Jacob");
+const pictures = await picturesBySlug(["charcutaria-panela", "copo-garrafa", "salao-verde"]);
+const gallery = ["charcutaria-panela", "copo-garrafa", "salao-verde"].flatMap((slug) => pictures.get(slug) ?? []);
+const reserve = whatsappLink(site.whatsapp, "Olá! Gostaria de reservar uma mesa no restaurante da Esquina da Cachaça.");
+---
+
+<Base title="Restaurante" description={page.seoDescription ?? page.lead ?? plainText(page.body)} image={page.cover}>
+  <PageHero title="Comida brasileira harmonizada com as melhores cachaças do Brasil" eyebrow="Restaurante" picture={page.cover} trail={[{ href: "/restaurante", label: "Restaurante" }]}>
+    <div class="hero-actions">
+      <a class="button button--light" href={reserve} rel="noopener" target="_blank">Reservar mesa <Icon name="arrow" /></a>
+      <a class="button button--ghost" href="#cardapio">Ver o cardápio</a>
+    </div>
+  </PageHero>
+
+  <section class="section surface-white">
+    <div class="container intro">
+      <div class="prose intro__text" set:html={renderRichText(page.body)} />
+      <ul class="intro__photos">
+        {
+          gallery.map((picture) => (
+            <li>
+              <Picture picture={picture} sizes="(min-width: 900px) 18vw, 33vw" class="reveal" />
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  {
+    chef && (
+      <section class="section surface-coffee" aria-labelledby="chef-title">
+        <div class="container chef">
+          {chef.photo && <Picture picture={chef.photo} sizes="(min-width: 900px) 32vw, 90vw" class="chef__photo" />}
+          <div class="chef__text">
+            <p class="eyebrow">Harmonização</p>
+            <h2 id="chef-title" class="heading-xl">{chef.name}</h2>
+            <p class="lead">{chef.summary}</p>
+            <a class="text-link" href={`/fundadores#${slugify(chef.name)}`}>Conheça a trajetória</a>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  <section class="section surface-cream" id="cardapio" aria-labelledby="menu-title">
+    <div class="container--narrow">
+      <h2 id="menu-title" class="heading-xl menu-title">Cardápio</h2>
+      {
+        menu.length > 0 ? (
+          <>
+            <MenuList menu={menu} headingLevel="h3" />
+            <p class="menu-qr muted">
+              Na mesa, aponte a câmera para o QR Code para abrir a <a href="/cardapio">versão do cardápio para celular</a>.
+            </p>
+          </>
+        ) : (
+          <div class="menu-empty">
+            <p class="lead">O cardápio está sendo atualizado. Fale com a gente para conhecer os pratos e as harmonizações da semana.</p>
+            <a class="button" href={whatsappLink(site.whatsapp, "Olá! Gostaria de conhecer o cardápio da Esquina da Cachaça.")} rel="noopener" target="_blank">
+              <Icon name="whatsapp" /> Pedir o cardápio
+            </a>
+          </div>
+        )
+      }
+    </div>
+  </section>
+
+  <section class="section surface-white" aria-label="Como chegar">
+    <div class="container">
+      <VisitInfo site={site} />
+    </div>
+  </section>
+</Base>
+
+<style>
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    margin-block-start: var(--space-s);
+  }
+  .intro {
+    display: grid;
+    gap: var(--space-xl);
+  }
+  @media (min-width: 900px) {
+    .intro {
+      grid-template-columns: 1.1fr 1fr;
+      align-items: center;
+    }
+  }
+  .intro__text {
+    font-size: var(--step-1);
+    line-height: 1.6;
+  }
+  .intro__photos {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-xs);
+    padding: 0;
+    list-style: none;
+  }
+  .intro__photos li {
+    aspect-ratio: 2 / 3;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+  }
+  .intro__photos li:nth-child(2) {
+    transform: translateY(var(--space-l));
+  }
+  .chef {
+    display: grid;
+    gap: var(--space-l);
+    align-items: center;
+  }
+  @media (min-width: 900px) {
+    .chef {
+      grid-template-columns: 0.8fr 1.2fr;
+    }
+  }
+  .chef :global(.chef__photo) {
+    aspect-ratio: 4 / 5;
+    max-inline-size: 28rem;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+  }
+  .chef__text {
+    display: grid;
+    gap: var(--space-m);
+    justify-items: start;
+  }
+  .menu-title {
+    margin-block-end: var(--space-l);
+  }
+  .menu-empty {
+    display: grid;
+    gap: var(--space-m);
+    justify-items: start;
+  }
+  .menu-qr {
+    margin-block-start: var(--space-l);
+  }
+</style>

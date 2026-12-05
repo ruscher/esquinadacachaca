@@ -1,0 +1,61 @@
+---
+import Icon from "../components/Icon.astro";
+import Logo from "../components/Logo.astro";
+import MenuList from "../components/MenuList.astro";
+import Base from "../layouts/Base.astro";
+import { getMenu } from "../lib/content";
+import { getSetting, whatsappLink } from "../lib/settings";
+
+// Mobile menu opened from the QR Code on the tables.
+const [menu, site] = await Promise.all([getMenu(), getSetting("site")]);
+---
+
+<Base title="Cardápio" description="Cardápio da Esquina da Cachaça: comida brasileira harmonizada com as melhores cachaças do Brasil.">
+  <section class="menu-page surface-cream">
+    <div class="container--narrow">
+      <header class="menu-page__head">
+        <Logo variant="casarao" class="menu-page__logo" label="" />
+        <h1 class="heading-xl">Cardápio</h1>
+        <p class="muted">Comida brasileira harmonizada com as melhores cachaças do Brasil.</p>
+      </header>
+      {
+        menu.length > 0 ? (
+          <MenuList menu={menu} />
+        ) : (
+          <div class="menu-page__empty">
+            <p class="lead">O cardápio digital está sendo atualizado. Peça o cardápio impresso ao atendimento.</p>
+            <a class="button" href={whatsappLink(site.whatsapp)} rel="noopener" target="_blank"><Icon name="whatsapp" /> WhatsApp</a>
+          </div>
+        )
+      }
+      <p class="menu-page__note muted">Venda de bebidas alcoólicas proibida para menores de 18 anos. Se beber, não dirija.</p>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .menu-page {
+    padding-block: var(--space-l) var(--space-xl);
+  }
+  .menu-page__head {
+    display: grid;
+    gap: var(--space-xs);
+    justify-items: center;
+    margin-block-end: var(--space-l);
+    text-align: center;
+  }
+  .menu-page__head :global(.menu-page__logo) {
+    inline-size: 6rem;
+    color: var(--green-900);
+  }
+  .menu-page__empty {
+    display: grid;
+    gap: var(--space-s);
+    justify-items: start;
+  }
+  .menu-page__note {
+    margin-block-start: var(--space-xl);
+    font-size: var(--step--1);
+    text-align: center;
+  }
+</style>

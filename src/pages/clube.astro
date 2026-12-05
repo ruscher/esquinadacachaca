@@ -1,0 +1,217 @@
+---
+import CheckoutForm from "../components/CheckoutForm.astro";
+import Icon from "../components/Icon.astro";
+import PageHero from "../components/PageHero.astro";
+import Picture from "../components/Picture.astro";
+import Base from "../layouts/Base.astro";
+import { asaasConfigured } from "../lib/asaas";
+import { availableMethods, CheckoutRefused, checkoutSchema, orderUrl, startClubCheckout } from "../lib/checkout";
+import { formatMoney } from "../lib/format";
+import { parseForm } from "../lib/forms";
+import { picturesBySlug } from "../lib/media";
+import { allowHit } from "../lib/rate-limit";
+import { getSetting, whatsappLink } from "../lib/settings";
+
+const [club, paymentSettings, site, pictures] = await Promise.all([
+  getSetting("club"),
+  getSetting("payments"),
+  getSetting("site"),
+  picturesBySlug(["barril-amburana", "caneca-logo"]),
+]);
+const methods = availableMethods(paymentSettings, null);
+const online = club.enabled && asaasConfigured() && methods.length > 0;
+
+let values: Record<string, string> = {};
+let errors: Record<string, string> = {};
+let formError: string | null = null;
+
+if (Astro.request.method === "POST" && online) {
+  const form = await Astro.request.formData();
+  if (!(await allowHit("checkout", Astro.clientAddress, 10, 600))) {
+    formError = "Muitas tentativas em pouco tempo. Aguarde alguns minutos.";
+  } else {
+    const result = parseForm(form, checkoutSchema);
+    values = result.values;
+    if (result.ok) {
+      try {
+        const checkout = await startClubCheckout(result.data, Astro.url.origin);
+        return Astro.redirect(checkout.redirect ?? orderUrl(Astro.url.origin, checkout.code, checkout.token), 303);
+      } catch (error) {
+        if (!(error instanceof CheckoutRefused)) throw error;
+        formError = error.message;
+      }
+    } else {
+      errors = result.errors;
+    }
+  }
+  Astro.response.status = 422;
+}
+const cover = pictures.get("barril-amburana") ?? null;
+---
+
+<Base
+  title="Clube Esquina da Cachaça"
+  description={`Clube de assinatura da Esquina da Cachaça por ${formatMoney(club.priceCents)} por mês: ${club.perks.slice(0, 3).join("; ")}.`}
+  image={cover}
+  cacheable={Astro.request.method === "GET"}
+>
+  <PageHero title="Clube Esquina da Cachaça" lead={club.headline} eyebrow="Assinatura" picture={cover} trail={[{ href: "/clube", label: "Clube" }]} />
+
+  <section class="section surface-white">
+    <div class="container club">
+      <div class="club__main">
+        <p class="lead">{club.intro}</p>
+        <h2 class="heading-l">O que você recebe</h2>
+        <ul class="perks">
+          {
+            club.perks.map((perk) => (
+              <li>
+                <Icon name="check" size={20} />
+                {perk}
+              </li>
+            ))
+          }
+        </ul>
+        <ul class="benefits">
+          {
+            club.benefits.map((benefit) => (
+              <li>
+                <h3>{benefit.title}</h3>
+                <p class="muted">{benefit.description}</p>
+              </li>
+            ))
+          }
+        </ul>
+        {pictures.get("caneca-logo") && <Picture picture={pictures.get("caneca-logo")!} sizes="(min-width: 1000px) 40vw, 100vw" class="club__photo" />}
+      </div>
+
+      <aside class="club__aside" id="assinar">
+        <div class="register">
+          <p class="register__price">{formatMoney(club.priceCents)} <small>por mês</small></p>
+          {
+            !club.enabled && <p class="register__status">As adesões estão fechadas no momento.</p>
+          }
+          {
+            online && (
+              <>
+                <h2 class="register__title">Assinar</h2>
+                <CheckoutForm
+                  amountCents={club.priceCents}
+                  methods={methods}
+                  maxInstallments={1}
+                  values={values}
+                  errors={errors}
+                  formError={formError}
+                  submitLabel="Assinar o Clube"
+                  recurring
+                />
+              </>
+            )
+          }
+          {
+            club.enabled && !online && (
+              <div class="register__offline">
+                <p>A assinatura online está em configuração. Faça sua adesão pelo WhatsApp.</p>
+                <a class="button" href={whatsappLink(site.whatsapp, "Olá! Quero fazer parte do Clube Esquina da Cachaça.")} rel="noopener" target="_blank">
+                  <Icon name="whatsapp" /> Quero assinar
+                </a>
+              </div>
+            )
+          }
+          <p class="field-hint">Cobrança mensal automática. Cancele quando quiser, sem multa (veja a <a href="/cancelamento">política de cancelamento</a>).</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .club {
+    display: grid;
+    gap: var(--space-xl);
+  }
+  @media (min-width: 1000px) {
+    .club {
+      grid-template-columns: minmax(0, 1fr) 27rem;
+      align-items: start;
+    }
+    .club__aside {
+      position: sticky;
+      inset-block-start: calc(var(--header-height) + var(--space-m));
+    }
+  }
+  .club__main {
+    display: grid;
+    gap: var(--space-l);
+  }
+  .perks {
+    display: grid;
+    gap: var(--space-s);
+    padding: 0;
+    list-style: none;
+    font-size: var(--step-1);
+  }
+  .perks li {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.75rem;
+    align-items: start;
+  }
+  .perks :global(svg) {
+    margin-block-start: 0.3rem;
+    color: var(--green-800);
+  }
+  .benefits {
+    display: grid;
+    gap: var(--space-s);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    padding: 0;
+    list-style: none;
+  }
+  .benefits li {
+    padding: var(--space-m);
+    border-radius: var(--radius-m);
+    background: var(--cream);
+    border-block-start: 2px solid var(--copper);
+  }
+  .benefits h3 {
+    font-size: var(--step-1);
+    margin-block-end: 0.3rem;
+  }
+  .club__main :global(.club__photo) {
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+  }
+  .register {
+    display: grid;
+    gap: var(--space-m);
+    padding: var(--space-l);
+    border-radius: var(--radius-m);
+    background: var(--cream);
+    border-block-start: 3px solid var(--copper);
+  }
+  .register__price {
+    font-size: var(--step-4);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: var(--green-900);
+  }
+  .register__price small {
+    font-size: var(--step-0);
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--wood);
+  }
+  .register__title {
+    font-size: var(--step-2);
+  }
+  .register__status {
+    font-weight: 700;
+  }
+  .register__offline {
+    display: grid;
+    gap: var(--space-s);
+    justify-items: start;
+  }
+</style>

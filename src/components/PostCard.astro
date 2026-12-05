@@ -1,0 +1,74 @@
+---
+import type { PostCard } from "../lib/content";
+import { formatDate } from "../lib/format";
+import Picture from "./Picture.astro";
+
+interface Props {
+  post: PostCard;
+  headingLevel?: "h2" | "h3";
+}
+
+const { post, headingLevel = "h3" } = Astro.props;
+const Heading = headingLevel;
+---
+
+<article class="post-card">
+  <a class="post-card__link" href={`/pingou-noticia/${post.slug}`}>
+    <div class="post-card__media">
+      {post.cover && <Picture picture={post.cover} sizes="(min-width: 1100px) 400px, (min-width: 700px) 45vw, 100vw" alt="" />}
+    </div>
+    <div class="post-card__body">
+      <p class="post-card__meta">
+        {post.categoryName && <span>{post.categoryName}</span>}
+        <time datetime={post.publishedAt.toISOString()}>{formatDate(post.publishedAt)}</time>
+      </p>
+      <Heading class="post-card__title">{post.title}</Heading>
+      <p class="post-card__excerpt">{post.excerpt}</p>
+    </div>
+  </a>
+</article>
+
+<style>
+  .post-card__link {
+    display: grid;
+    gap: var(--space-s);
+    text-decoration: none;
+    border-radius: var(--radius-s);
+  }
+  .post-card__media {
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border-radius: var(--radius-s);
+    background: var(--cream-200);
+  }
+  .post-card__media :global(img) {
+    transition: transform 0.8s var(--ease-out);
+  }
+  .post-card__link:hover .post-card__media :global(img) {
+    transform: scale(1.04);
+  }
+  .post-card__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1rem;
+    font-size: var(--step--1);
+    color: var(--wood);
+  }
+  .post-card__meta span {
+    font-weight: 700;
+    color: var(--copper-ink);
+  }
+  .post-card__title {
+    margin-block-start: 0.4rem;
+    font-size: var(--step-1);
+    line-height: 1.25;
+  }
+  .post-card__link:hover .post-card__title {
+    text-decoration: underline;
+    text-decoration-color: var(--copper);
+  }
+  .post-card__excerpt {
+    margin-block-start: 0.5rem;
+    color: var(--wood);
+  }
+</style>

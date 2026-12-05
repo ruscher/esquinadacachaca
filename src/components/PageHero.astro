@@ -1,0 +1,104 @@
+---
+import type { Picture as PictureData } from "../lib/media";
+import Picture from "./Picture.astro";
+
+interface Props {
+  title: string;
+  lead?: string | null;
+  eyebrow?: string;
+  picture?: PictureData | null;
+  /** Breadcrumb trail above the title, last item is the current page. */
+  trail?: { href: string; label: string }[];
+}
+
+const { title, lead, eyebrow, picture, trail = [] } = Astro.props;
+---
+
+<section class:list={["page-hero", "surface-green", "patterned", { "page-hero--photo": picture }]}>
+  {picture && <Picture picture={picture} sizes="100vw" priority class="page-hero__photo" alt="" />}
+  <div class="page-hero__inner container">
+    {
+      trail.length > 0 && (
+        <nav class="page-hero__trail" aria-label="Você está em">
+          <ol>
+            <li>
+              <a href="/">Início</a>
+            </li>
+            {trail.map((crumb, index) => (
+              <li>{index === trail.length - 1 ? <span aria-current="page">{crumb.label}</span> : <a href={crumb.href}>{crumb.label}</a>}</li>
+            ))}
+          </ol>
+        </nav>
+      )
+    }
+    {eyebrow && <p class="eyebrow">{eyebrow}</p>}
+    <h1 class="page-hero__title">{title}</h1>
+    {lead && <p class="page-hero__lead">{lead}</p>}
+    <slot />
+  </div>
+</section>
+
+<style>
+  .page-hero {
+    position: relative;
+    padding-block: var(--space-xl) var(--space-xl);
+    overflow: hidden;
+  }
+  .page-hero--photo {
+    display: grid;
+    align-items: end;
+    min-block-size: clamp(22rem, 55vh, 34rem);
+  }
+  .page-hero :global(.page-hero__photo) {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+  }
+  .page-hero--photo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(180deg, rgb(20 32 23 / 35%) 0%, rgb(20 32 23 / 55%) 45%, rgb(20 32 23 / 92%) 100%);
+  }
+  .page-hero__inner {
+    display: grid;
+    gap: var(--space-s);
+  }
+  .page-hero__trail ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0;
+    list-style: none;
+    font-size: var(--step--1);
+    color: var(--cream-muted);
+  }
+  .page-hero__trail li + li::before {
+    content: "/";
+    margin-inline-end: 0.4rem;
+    color: var(--copper-light);
+  }
+  .page-hero__trail a {
+    color: var(--cream);
+    text-decoration: none;
+  }
+  .page-hero__trail a:hover {
+    text-decoration: underline;
+  }
+  .page-hero__title {
+    max-width: 20ch;
+    font-size: var(--step-5);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .page-hero__lead {
+    max-width: 48ch;
+    font-size: var(--step-1);
+    line-height: 1.5;
+    color: var(--cream-muted);
+  }
+  .page-hero--photo .page-hero__lead {
+    color: var(--cream);
+  }
+</style>

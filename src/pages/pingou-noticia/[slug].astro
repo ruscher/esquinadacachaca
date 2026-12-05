@@ -1,0 +1,202 @@
+---
+import Icon from "../../components/Icon.astro";
+import Picture from "../../components/Picture.astro";
+import PostCard from "../../components/PostCard.astro";
+import Base from "../../layouts/Base.astro";
+import { getPost, listPosts } from "../../lib/content";
+import { formatDate } from "../../lib/format";
+import { largestUrl } from "../../lib/media";
+import { renderRichText } from "../../lib/richtext";
+
+const post = await getPost(Astro.params.slug ?? "");
+if (!post) return Astro.rewrite("/404");
+
+const related = await listPosts({ category: post.categorySlug ?? undefined, exclude: post.id, perPage: 3 });
+const origin = Astro.site ?? Astro.url;
+const url = new URL(`/pingou-noticia/${post.slug}`, origin).href;
+const shareText = encodeURIComponent(`${post.title} ${url}`);
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "NewsArticle",
+    headline: post.title,
+    description: post.excerpt,
+    datePublished: post.publishedAt.toISOString(),
+    dateModified: post.updatedAt.toISOString(),
+    author: { "@type": "Organization", name: post.author },
+    publisher: { "@type": "Organization", name: "Esquina da Cachaça", logo: { "@type": "ImageObject", url: new URL("/brand/icon-512.png", origin).href } },
+    mainEntityOfPage: url,
+    ...(post.cover ? { image: new URL(largestUrl(post.cover), origin).href } : {}),
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Início", item: new URL("/", origin).href },
+      { "@type": "ListItem", position: 2, name: "Pingou Notícia", item: new URL("/pingou-noticia", origin).href },
+      { "@type": "ListItem", position: 3, name: post.title, item: url },
+    ],
+  },
+];
+---
+
+<Base title={post.seoTitle ?? post.title} description={post.seoDescription ?? post.excerpt} image={post.cover} type="article" publishedTime={post.publishedAt} jsonLd={jsonLd}>
+  <article>
+    <header class="article-head surface-green patterned">
+      <div class="container--narrow">
+        <nav class="crumbs" aria-label="Você está em">
+          <a href="/">Início</a> / <a href="/pingou-noticia">Pingou Notícia</a>
+          {post.categoryName && <> / <a href={`/pingou-noticia?categoria=${post.categorySlug}`}>{post.categoryName}</a></>}
+        </nav>
+        <h1 class="article-title">{post.title}</h1>
+        <p class="article-excerpt">{post.excerpt}</p>
+        <p class="article-meta">
+          <span>{post.author}</span>
+          <time datetime={post.publishedAt.toISOString()}>{formatDate(post.publishedAt)}</time>
+        </p>
+      </div>
+    </header>
+
+    {
+      post.cover && (
+        <div class="container article-cover">
+          <Picture picture={post.cover} sizes="(min-width: 1320px) 1200px, 100vw" priority />
+        </div>
+      )
+    }
+
+    <div class="container--narrow article-body">
+      <div class="prose" set:html={renderRichText(post.body)} />
+
+      <aside class="share" aria-label="Compartilhar">
+        <span class="share__label">Compartilhe</span>
+        <a class="share__link" href={`https://wa.me/?text=${shareText}`} rel="noopener" target="_blank" aria-label="Compartilhar no WhatsApp"><Icon name="whatsapp" /></a>
+        <a class="share__link" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`} rel="noopener" target="_blank" aria-label="Compartilhar no Facebook"><Icon name="facebook" /></a>
+        <button class="share__link" type="button" data-copy={url} aria-label="Copiar link"><Icon name="copy" /></button>
+        <span class="share__status" role="status"></span>
+      </aside>
+    </div>
+  </article>
+
+  {
+    related.items.length > 0 && (
+      <section class="section surface-cream" aria-labelledby="related-title">
+        <div class="container">
+          <h2 id="related-title" class="heading-l related-title">Leia também</h2>
+          <ul class="related">
+            {related.items.map((item) => (
+              <li>
+                <PostCard post={item} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    )
+  }
+</Base>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+    button.addEventListener("click", async () => {
+      const status = button.parentElement?.querySelector(".share__status");
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy ?? "");
+        if (status) status.textContent = "Link copiado.";
+      } catch {
+        if (status) status.textContent = "Não foi possível copiar; selecione o endereço na barra do navegador.";
+      }
+    });
+  }
+</script>
+
+<style>
+  .article-head {
+    padding-block: var(--space-xl) calc(var(--space-xl) + 4rem);
+  }
+  .crumbs {
+    font-size: var(--step--1);
+    color: var(--cream-muted);
+  }
+  .crumbs a {
+    color: var(--cream);
+    text-decoration: none;
+  }
+  .crumbs a:hover {
+    text-decoration: underline;
+  }
+  .article-title {
+    margin-block-start: var(--space-m);
+    font-size: var(--step-4);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .article-excerpt {
+    margin-block-start: var(--space-m);
+    font-size: var(--step-1);
+    color: var(--cream-muted);
+  }
+  .article-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.25rem;
+    margin-block-start: var(--space-m);
+    font-size: var(--step--1);
+    font-weight: 600;
+    color: var(--copper-light);
+  }
+  .article-cover {
+    margin-block-start: -4rem;
+    aspect-ratio: 16 / 9;
+    max-block-size: 42rem;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+    box-shadow: var(--shadow-lift);
+  }
+  .article-body {
+    padding-block: var(--space-xl);
+    font-size: var(--step-1);
+    line-height: 1.65;
+  }
+  .share {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block-start: var(--space-xl);
+    padding-block-start: var(--space-m);
+    border-block-start: 1px solid var(--cream-200);
+    font-size: var(--step--1);
+  }
+  .share__label {
+    margin-inline-end: 0.5rem;
+    font-weight: 700;
+  }
+  .share__link {
+    display: grid;
+    place-items: center;
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    border: 1px solid var(--cream-200);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--green-800);
+    cursor: pointer;
+  }
+  .share__link:hover {
+    border-color: var(--copper);
+  }
+  .share__status {
+    color: var(--wood);
+  }
+  .related-title {
+    margin-block-end: var(--space-l);
+  }
+  .related {
+    display: grid;
+    gap: var(--space-m);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    padding: 0;
+    list-style: none;
+  }
+</style>

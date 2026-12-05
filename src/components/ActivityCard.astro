@@ -1,0 +1,148 @@
+---
+import { ACTIVITY_PATHS, type ActivityCard } from "../lib/content";
+import { formatDate, formatMoney, formatWeekday } from "../lib/format";
+import Icon from "./Icon.astro";
+import Picture from "./Picture.astro";
+
+interface Props {
+  activity: ActivityCard;
+}
+
+const { activity } = Astro.props;
+const TYPE_LABEL = { course: "Curso", event: "Evento", experience: "Experiência" } as const;
+const href = `${ACTIVITY_PATHS[activity.type]}/${activity.slug}`;
+---
+
+<article class="activity-card">
+  <a class="activity-card__link" href={href}>
+    <div class="activity-card__media">
+      {activity.cover && <Picture picture={activity.cover} sizes="(min-width: 1100px) 420px, (min-width: 700px) 45vw, 100vw" alt="" />}
+      {
+        activity.startsAt && (
+          <p class="activity-card__date">
+            <span class="activity-card__day">{activity.startsAt.toLocaleDateString("pt-BR", { day: "2-digit", timeZone: "America/Sao_Paulo" })}</span>
+            <span>{activity.startsAt.toLocaleDateString("pt-BR", { month: "short", timeZone: "America/Sao_Paulo" }).replace(".", "")}</span>
+          </p>
+        )
+      }
+    </div>
+    <div class="activity-card__body">
+      <p class="activity-card__type">{TYPE_LABEL[activity.type]}</p>
+      <h3 class="activity-card__title">{activity.title}</h3>
+      <p class="activity-card__summary">{activity.summary}</p>
+      <ul class="activity-card__facts">
+        {
+          activity.startsAt ? (
+            <li>
+              <Icon name="calendar" size={16} />
+              {formatWeekday(activity.startsAt)}, {formatDate(activity.startsAt)}
+            </li>
+          ) : (
+            <li>
+              <Icon name="calendar" size={16} />
+              Data a definir
+            </li>
+          )
+        }
+        {
+          activity.instructor && (
+            <li>
+              <Icon name="users" size={16} />
+              {activity.instructor}
+            </li>
+          )
+        }
+      </ul>
+      <p class="activity-card__price">
+        {activity.status === "announced" ? "Inscrições em breve" : activity.priceCents ? formatMoney(activity.priceCents) : "Valor a confirmar"}
+      </p>
+    </div>
+  </a>
+</article>
+
+<style>
+  .activity-card {
+    block-size: 100%;
+  }
+  .activity-card__link {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    block-size: 100%;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+    background: var(--warm-white);
+    color: var(--ink);
+    text-decoration: none;
+    box-shadow: var(--shadow-soft);
+    transition: box-shadow 0.35s var(--ease-out), transform 0.35s var(--ease-out);
+  }
+  .activity-card__link:hover {
+    box-shadow: var(--shadow-lift);
+    transform: translateY(-2px);
+  }
+  .activity-card__media {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    background: var(--green-900);
+  }
+  .activity-card__date {
+    position: absolute;
+    inset-block-start: var(--space-s);
+    inset-inline-start: var(--space-s);
+    display: grid;
+    justify-items: center;
+    min-inline-size: 3.75rem;
+    padding: 0.4rem 0.6rem;
+    border-radius: var(--radius-s);
+    background: var(--warm-white);
+    color: var(--green-900);
+    font-size: var(--step--1);
+    font-weight: 700;
+    text-transform: uppercase;
+    line-height: 1.1;
+  }
+  .activity-card__day {
+    font-size: var(--step-2);
+  }
+  .activity-card__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: var(--space-m);
+  }
+  .activity-card__type {
+    font-size: var(--step--1);
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--copper-ink);
+  }
+  .activity-card__title {
+    font-size: var(--step-1);
+  }
+  .activity-card__summary {
+    color: var(--wood);
+  }
+  .activity-card__facts {
+    display: grid;
+    gap: 0.3rem;
+    padding: 0;
+    list-style: none;
+    font-size: var(--step--1);
+  }
+  .activity-card__facts li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .activity-card__facts li::first-letter {
+    text-transform: uppercase;
+  }
+  .activity-card__price {
+    margin-block-start: auto;
+    padding-block-start: var(--space-s);
+    border-block-start: 1px solid var(--cream-200);
+    font-weight: 700;
+    color: var(--green-800);
+  }
+</style>

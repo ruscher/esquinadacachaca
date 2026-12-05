@@ -1,0 +1,266 @@
+---
+import Icon from "../components/Icon.astro";
+import PageHero from "../components/PageHero.astro";
+import Picture from "../components/Picture.astro";
+import Base from "../layouts/Base.astro";
+import { getGallery } from "../lib/content";
+import { largestUrl, srcset } from "../lib/media";
+
+const [espaco, momentos] = await Promise.all([getGallery("espaco"), getGallery("momentos")]);
+const ALBUMS = [
+  { id: "o-espaco", title: "O espaço", lead: "O casarão, o acervo, os barris e a mesa da Esquina.", items: espaco },
+  {
+    id: "momentos",
+    title: "Momentos",
+    lead: "Pescarias, eventos, premiações, entrevistas e encontros que aproximam amigos e família em torno da cachaça.",
+    items: momentos,
+  },
+].filter((album) => album.items.length > 0);
+---
+
+<Base title="Galeria" description="Fotografias da Esquina da Cachaça: o salão, o acervo de cachaças, os barris, a gastronomia e os momentos com amigos." image={espaco[0]?.picture}>
+  <PageHero title="Galeria" lead="A Esquina em imagens." trail={[{ href: "/galeria", label: "Galeria" }]}>
+    <nav class="albums-nav" aria-label="Álbuns">
+      {ALBUMS.map((album) => <a class="button button--ghost button--small" href={`#${album.id}`}>{album.title}</a>)}
+    </nav>
+  </PageHero>
+
+  {
+    ALBUMS.map((album, albumIndex) => (
+      <section class:list={["section", albumIndex % 2 === 0 ? "surface-white" : "surface-cream"]} id={album.id} aria-labelledby={`${album.id}-title`}>
+        <div class="container">
+          <h2 id={`${album.id}-title`} class="heading-xl">{album.title}</h2>
+          <p class="lead album-lead">{album.lead}</p>
+          <ul class="mosaic" data-gallery>
+            {album.items.map((item) => (
+              <li class="mosaic__item">
+                <a
+                  class="mosaic__link"
+                  href={largestUrl(item.picture)}
+                  data-avif={srcset(item.picture.variants, "avif")}
+                  data-webp={srcset(item.picture.variants, "webp")}
+                  data-caption={item.caption ?? item.picture.alt}
+                >
+                  <Picture picture={item.picture} sizes="(min-width: 1100px) 25vw, (min-width: 640px) 33vw, 50vw" alt={item.caption ?? item.picture.alt} />
+                  <span class="mosaic__zoom" aria-hidden="true">
+                    <Icon name="zoom" size={18} />
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    ))
+  }
+
+  <dialog class="lightbox" aria-label="Fotografia ampliada" data-lightbox>
+    <figure class="lightbox__figure">
+      <picture>
+        <source type="image/avif" sizes="100vw" />
+        <source type="image/webp" sizes="100vw" />
+        <img class="lightbox__image" alt="" />
+      </picture>
+      <figcaption class="lightbox__caption"></figcaption>
+    </figure>
+    <p class="lightbox__counter" aria-live="polite"></p>
+    <button class="lightbox__button lightbox__close" type="button" data-close aria-label="Fechar"><Icon name="close" size={26} /></button>
+    <button class="lightbox__button lightbox__prev" type="button" data-prev aria-label="Foto anterior"><Icon name="chevron-left" size={30} /></button>
+    <button class="lightbox__button lightbox__next" type="button" data-next aria-label="Próxima foto"><Icon name="chevron" size={30} /></button>
+  </dialog>
+</Base>
+
+<script>
+  // Enhances the plain links (which open the full image without JavaScript) into
+  // a modal viewer with keyboard, button and swipe navigation.
+  const dialog = document.querySelector<HTMLDialogElement>("[data-lightbox]");
+  if (dialog) {
+    const image = dialog.querySelector("img") as HTMLImageElement;
+    const [avif, webp] = Array.from(dialog.querySelectorAll("source"));
+    const caption = dialog.querySelector("figcaption") as HTMLElement;
+    const counter = dialog.querySelector(".lightbox__counter") as HTMLElement;
+    let links: HTMLAnchorElement[] = [];
+    let index = 0;
+    let opener: HTMLElement | null = null;
+
+    const show = (next: number) => {
+      index = (next + links.length) % links.length;
+      const link = links[index];
+      if (!link) return;
+      avif?.setAttribute("srcset", link.dataset.avif ?? "");
+      webp?.setAttribute("srcset", link.dataset.webp ?? "");
+      image.src = link.href;
+      image.alt = link.dataset.caption ?? "";
+      caption.textContent = link.dataset.caption ?? "";
+      counter.textContent = `${index + 1} de ${links.length}`;
+    };
+
+    for (const gallery of document.querySelectorAll<HTMLElement>("[data-gallery]")) {
+      const galleryLinks = Array.from(gallery.querySelectorAll<HTMLAnchorElement>("a"));
+      galleryLinks.forEach((link, position) => {
+        link.addEventListener("click", (event) => {
+          event.preventDefault();
+          links = galleryLinks;
+          opener = link;
+          show(position);
+          dialog.showModal();
+        });
+      });
+    }
+
+    dialog.querySelector("[data-close]")?.addEventListener("click", () => dialog.close());
+    dialog.querySelector("[data-prev]")?.addEventListener("click", () => show(index - 1));
+    dialog.querySelector("[data-next]")?.addEventListener("click", () => show(index + 1));
+    dialog.addEventListener("close", () => opener?.focus());
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowLeft") show(index - 1);
+      if (event.key === "ArrowRight") show(index + 1);
+    });
+
+    let startX: number | null = null;
+    dialog.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "mouse") startX = event.clientX;
+    });
+    dialog.addEventListener("pointerup", (event) => {
+      if (startX === null) return;
+      const distance = event.clientX - startX;
+      startX = null;
+      if (Math.abs(distance) > 50) show(index + (distance < 0 ? 1 : -1));
+    });
+  }
+</script>
+
+<style>
+  .albums-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    margin-block-start: var(--space-s);
+  }
+  .album-lead {
+    margin-block: var(--space-s) var(--space-l);
+  }
+  .mosaic {
+    columns: 2 12rem;
+    column-gap: var(--space-xs);
+    padding: 0;
+    list-style: none;
+  }
+  @media (min-width: 900px) {
+    .mosaic {
+      columns: 4 14rem;
+    }
+  }
+  .mosaic__item {
+    break-inside: avoid;
+    margin-block-end: var(--space-xs);
+  }
+  .mosaic__link {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    border-radius: var(--radius-s);
+    background: var(--cream-200);
+  }
+  .mosaic__link :global(img) {
+    block-size: auto;
+    transition: transform 0.7s var(--ease-out);
+  }
+  .mosaic__link:hover :global(img) {
+    transform: scale(1.04);
+  }
+  .mosaic__zoom {
+    position: absolute;
+    inset-block-end: 0.6rem;
+    inset-inline-end: 0.6rem;
+    display: grid;
+    place-items: center;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    border-radius: 50%;
+    background: rgb(20 30 22 / 70%);
+    color: var(--cream);
+    opacity: 0;
+    transition: opacity 0.3s var(--ease-out);
+  }
+  .mosaic__link:hover .mosaic__zoom,
+  .mosaic__link:focus-visible .mosaic__zoom {
+    opacity: 1;
+  }
+  .lightbox {
+    inline-size: 100vw;
+    block-size: 100dvh;
+    max-inline-size: none;
+    max-block-size: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: rgb(12 18 14 / 96%);
+    color: var(--cream);
+    touch-action: pan-y;
+  }
+  .lightbox::backdrop {
+    background: rgb(12 18 14 / 85%);
+  }
+  .lightbox__figure {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    place-items: center;
+    gap: var(--space-s);
+    block-size: 100%;
+    padding: var(--space-xl) clamp(1rem, 6vw, 6rem) var(--space-m);
+  }
+  .lightbox__image {
+    max-inline-size: 100%;
+    max-block-size: calc(100dvh - 9rem);
+    inline-size: auto;
+    block-size: auto;
+    object-fit: contain;
+    border-radius: var(--radius-s);
+  }
+  .lightbox__caption {
+    max-width: 60ch;
+    text-align: center;
+    color: var(--cream-muted);
+  }
+  .lightbox__counter {
+    position: absolute;
+    inset-block-start: 1.2rem;
+    inset-inline-start: 1.5rem;
+    font-size: var(--step--1);
+    color: var(--cream-muted);
+  }
+  .lightbox__button {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    inline-size: 3rem;
+    block-size: 3rem;
+    border: 1px solid rgb(245 240 230 / 25%);
+    border-radius: 50%;
+    background: rgb(20 30 22 / 60%);
+    color: var(--cream);
+    cursor: pointer;
+  }
+  .lightbox__button:hover {
+    border-color: var(--copper-light);
+  }
+  .lightbox__close {
+    inset-block-start: 0.75rem;
+    inset-inline-end: 0.75rem;
+  }
+  .lightbox__prev,
+  .lightbox__next {
+    inset-block-start: 50%;
+    translate: 0 -50%;
+  }
+  .lightbox__prev {
+    inset-inline-start: 0.75rem;
+  }
+  .lightbox__next {
+    inset-inline-end: 0.75rem;
+  }
+</style>

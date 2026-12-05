@@ -1,0 +1,724 @@
+---
+import ActivityCard from "../components/ActivityCard.astro";
+import Icon from "../components/Icon.astro";
+import Logo from "../components/Logo.astro";
+import Picture from "../components/Picture.astro";
+import PostCard from "../components/PostCard.astro";
+import VisitInfo from "../components/VisitInfo.astro";
+import Base from "../layouts/Base.astro";
+import { getFounders, getGallery, listActivities, listPosts } from "../lib/content";
+import { formatMoney, slugify } from "../lib/format";
+import { largestUrl, picturesBySlug } from "../lib/media";
+import { getSetting, whatsappLink } from "../lib/settings";
+
+const [home, site, club, courses, founders, agenda, news, gallery] = await Promise.all([
+  getSetting("home"),
+  getSetting("site"),
+  getSetting("club"),
+  getSetting("courses"),
+  getFounders(),
+  listActivities(["course", "event", "experience"], 3),
+  listPosts({ perPage: 3 }),
+  getGallery("espaco", 7),
+]);
+
+const pictures = await picturesBySlug([
+  home.heroImage,
+  "charcutaria-panela",
+  "charcutaria-detalhe",
+  "barril-amburana",
+  "fachada-letreiro",
+  "sala-de-blend",
+  "alambique-cobre",
+  "prateleira-luz",
+  "dose-servida",
+  "torre-barris",
+]);
+const picture = (slug: string) => {
+  const found = pictures.get(slug);
+  if (!found) throw new Error(`Photo "${slug}" is missing from media`);
+  return found;
+};
+const hero = picture(home.heroImage);
+
+const SPACES = [
+  { title: "Restaurante", text: "Comida brasileira com sugestão de dose para cada prato.", href: "/restaurante", photo: "charcutaria-detalhe" },
+  { title: "Bar Lamparina", text: "Coquetelaria autoral com cachaça e música ao vivo.", href: "/bar-lamparina", photo: "dose-servida" },
+  { title: "Barris exclusivos", text: "Mais de 20 tipos de barris para degustação.", href: "/a-esquina#espacos", photo: "torre-barris" },
+  { title: "Espaço alambique", text: "O cobre que dá forma à cachaça, de perto.", href: "/a-esquina#espacos", photo: "alambique-cobre" },
+];
+const MORE = ["Empório", "Clube de assinatura", "Cursos especializados", "Museu da Cachaça", "Biblioteca temática", "Sala de Blend"];
+
+const origin = Astro.site ?? Astro.url;
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": ["Restaurant", "BarOrPub"],
+    name: "Esquina da Cachaça",
+    alternateName: "Esquina da Cachaça, Centro Cultural Etílico",
+    description: "Centro cultural etílico em Brasília: comida brasileira harmonizada com as melhores cachaças do Brasil, bar, empório, cursos e eventos.",
+    url: new URL("/", origin).href,
+    image: new URL(largestUrl(hero), origin).href,
+    logo: new URL("/brand/icon-512.png", origin).href,
+    telephone: `+${site.whatsapp}`,
+    email: site.email,
+    servesCuisine: ["Brasileira", "Mineira"],
+    priceRange: "$$",
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: site.street,
+      addressLocality: site.city,
+      addressRegion: site.region,
+      addressCountry: "BR",
+      ...(site.postalCode ? { postalCode: site.postalCode } : {}),
+    },
+    geo: { "@type": "GeoCoordinates", latitude: site.latitude, longitude: site.longitude },
+    sameAs: [site.instagram && `https://www.instagram.com/${site.instagram}`, site.facebook && `https://www.facebook.com/${site.facebook}`].filter(Boolean),
+  },
+];
+---
+
+<Base
+  title="Esquina da Cachaça | Comida brasileira harmonizada com cachaça em Brasília"
+  description="Centro Cultural Etílico na Asa Norte, Brasília: comida brasileira harmonizada com as melhores cachaças do Brasil, Bar Lamparina, empório, cursos e eventos."
+  image={hero}
+  overlayHeader
+  jsonLd={jsonLd}
+>
+  <section class="hero" aria-labelledby="hero-title">
+    <Picture picture={hero} sizes="100vw" priority class="hero__photo" />
+    <div class="hero__content container">
+      <Logo variant="casarao" class="hero__logo" label="Esquina da Cachaça, Centro Cultural Etílico" />
+      <h1 id="hero-title" class="hero__title">{home.heroTitle}</h1>
+      <p class="hero__subtitle">{home.heroSubtitle}</p>
+      <div class="hero__actions">
+        <a class="button button--light" href="/restaurante">Descubra o restaurante <Icon name="arrow" /></a>
+        <a class="button button--ghost" href="/a-esquina">Conheça a Esquina</a>
+      </div>
+    </div>
+    <p class="hero__visit container">
+      <span><Icon name="clock" size={16} /> {site.hours[0]?.days}, {site.hours[0]?.time}</span>
+      <span><Icon name="pin" size={16} /> {site.district}, {site.city}</span>
+    </p>
+  </section>
+
+  <section class="intro section surface-cream" aria-labelledby="intro-title">
+    <div class="container intro__grid">
+      <div class="intro__text">
+        <p class="eyebrow">Centro Cultural Etílico</p>
+        <h2 id="intro-title" class="intro__statement">
+          Um ponto de encontro entre o passado e o presente, onde a cachaça é celebrada como símbolo da identidade brasileira.
+        </h2>
+        <p class="lead">
+          Nascida da união das famílias Machado e Faria, sobre o tradicional Esquina Mineira, a Esquina reúne restaurante, bar, empório, cursos e
+          experiências dedicadas à cultura da cachaça de alambique.
+        </p>
+        <a class="text-link" href="/a-esquina">Nossa história</a>
+      </div>
+      <div class="intro__photos">
+        <Picture picture={picture("fachada-letreiro")} sizes="(min-width: 900px) 26vw, 60vw" class="intro__photo intro__photo--tall reveal" />
+        <Picture picture={picture("barril-amburana")} sizes="(min-width: 900px) 20vw, 45vw" class="intro__photo intro__photo--small reveal" />
+      </div>
+    </div>
+  </section>
+
+  <section class="restaurant surface-coffee" aria-labelledby="restaurant-title">
+    <div class="restaurant__media">
+      <Picture picture={picture("charcutaria-panela")} sizes="(min-width: 900px) 50vw, 100vw" />
+    </div>
+    <div class="restaurant__text">
+      <p class="eyebrow">Restaurante</p>
+      <h2 id="restaurant-title" class="heading-xl">Comida brasileira harmonizada com as melhores cachaças do Brasil</h2>
+      <p class="lead">
+        Cada prato chega à mesa com uma sugestão de dose. Sabores, ingredientes e madeiras de envelhecimento conversam para que a cachaça realce
+        o prato, e o prato revele a cachaça.
+      </p>
+      <div class="restaurant__actions">
+        <a class="button button--light" href="/restaurante">Conheça o restaurante <Icon name="arrow" /></a>
+        <a class="button button--ghost" href={whatsappLink(site.whatsapp, "Olá! Gostaria de reservar uma mesa na Esquina da Cachaça.")} rel="noopener" target="_blank">
+          Reservar mesa
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="spaces section surface-cream" aria-labelledby="spaces-title">
+    <div class="container">
+      <div class="section-heading">
+        <h2 id="spaces-title" class="heading-xl">Tudo o que você vai encontrar aqui</h2>
+        <p class="lead">Um casarão de experiências em torno da mais brasileira das bebidas.</p>
+      </div>
+      <ul class="spaces__grid">
+        {
+          SPACES.map((space) => (
+            <li class="space">
+              <a class="space__link" href={space.href}>
+                <Picture picture={picture(space.photo)} sizes="(min-width: 1100px) 320px, (min-width: 600px) 45vw, 100vw" alt="" class="space__photo" />
+                <span class="space__caption">
+                  <span class="space__title">{space.title}</span>
+                  <span class="space__text">{space.text}</span>
+                </span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+      <ul class="spaces__more" aria-label="Mais na Esquina">
+        {MORE.map((item) => <li>{item}</li>)}
+      </ul>
+    </div>
+  </section>
+
+  <section class="founders section surface-white" aria-labelledby="founders-title">
+    <div class="container">
+      <div class="section-heading section-heading--split">
+        <div>
+          <p class="eyebrow">Quem está por trás</p>
+          <h2 id="founders-title" class="heading-xl">Os fundadores</h2>
+        </div>
+        <a class="text-link" href="/fundadores">Conheça as trajetórias</a>
+      </div>
+      <ul class="founders__grid">
+        {
+          founders.map((founder) => (
+            <li class="founder">
+              <a class="founder__link" href={`/fundadores#${slugify(founder.name)}`}>
+                {founder.photo && <Picture picture={founder.photo} sizes="(min-width: 900px) 30vw, 90vw" class="founder__photo reveal" />}
+                <span class="founder__title">{founder.title}</span>
+                <span class="founder__name">{founder.name}</span>
+              </a>
+              <p class="founder__summary">{founder.summary}</p>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="agenda section surface-green patterned" aria-labelledby="agenda-title">
+    <div class="container">
+      <div class="section-heading section-heading--split">
+        <div>
+          <p class="eyebrow">Cursos e experiências</p>
+          <h2 id="agenda-title" class="heading-xl">{agenda.length > 0 ? "Próximas atividades" : courses.agendaNotice}</h2>
+        </div>
+        <a class="text-link" href={agenda.length > 0 ? "/agenda" : "/cursos"}>{agenda.length > 0 ? "Ver agenda completa" : "Conheça as formações"}</a>
+      </div>
+      {
+        agenda.length > 0 ? (
+          <ul class="agenda__grid">
+            {agenda.map((activity) => (
+              <li>
+                <ActivityCard activity={activity} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div class="agenda__empty">
+            <p class="lead">{courses.intro}</p>
+            <ul class="agenda__modalities">
+              {courses.modalities.map((modality) => (
+                <li>
+                  <span class="agenda__modality">{modality.title}</span>
+                  <span class="muted">{modality.description}</span>
+                </li>
+              ))}
+            </ul>
+            <a class="button button--light" href="/cursos#interesse">
+              Quero ser avisado <Icon name="arrow" />
+            </a>
+          </div>
+        )
+      }
+    </div>
+  </section>
+
+  {
+    club.enabled && (
+      <section class="club section surface-cream" aria-labelledby="club-title">
+        <div class="container club__grid">
+          <div>
+            <p class="eyebrow">Clube Esquina da Cachaça</p>
+            <h2 id="club-title" class="heading-xl">{club.headline}</h2>
+            <p class="lead">{club.intro}</p>
+          </div>
+          <div class="club__card">
+            <p class="club__price">
+              <span class="club__amount">{formatMoney(club.priceCents)}</span>
+              <span class="club__period">por mês</span>
+            </p>
+            <ul class="club__perks">
+              {club.perks.slice(0, 4).map((perk) => (
+                <li>
+                  <Icon name="check" size={18} /> {perk}
+                </li>
+              ))}
+            </ul>
+            <a class="button" href="/clube">
+              Quero fazer parte <Icon name="arrow" />
+            </a>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  {
+    news.items.length > 0 && (
+      <section class="news section surface-white" aria-labelledby="news-title">
+        <div class="container">
+          <div class="section-heading section-heading--split">
+            <h2 id="news-title" class="heading-xl">Pingou Notícia</h2>
+            <a class="text-link" href="/pingou-noticia">Todas as notícias</a>
+          </div>
+          <ul class="news__grid">
+            {news.items.map((post) => (
+              <li>
+                <PostCard post={post} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    )
+  }
+
+  <section class="moments section--tight surface-cream" aria-labelledby="moments-title">
+    <div class="container">
+      <div class="section-heading section-heading--split">
+        <h2 id="moments-title" class="heading-xl">A Esquina em imagens</h2>
+        <a class="text-link" href="/galeria">Abrir a galeria</a>
+      </div>
+    </div>
+    <ul class="moments__strip">
+      {
+        gallery.map((item) => (
+          <li>
+            <a href="/galeria">
+              <Picture picture={item.picture} sizes="(min-width: 900px) 22vw, 60vw" />
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section class="section surface-white" aria-label="Como chegar">
+    <div class="container">
+      <VisitInfo site={site} />
+    </div>
+  </section>
+</Base>
+
+<style>
+  .hero {
+    position: relative;
+    display: grid;
+    align-content: end;
+    min-block-size: max(36rem, 100svh);
+    padding-block: calc(var(--header-height) + var(--space-l)) var(--space-l);
+    color: var(--cream);
+    isolation: isolate;
+    overflow: hidden;
+  }
+  .hero :global(.hero__photo) {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+  }
+  .hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      linear-gradient(180deg, rgb(16 26 19 / 40%) 0%, transparent 28%, rgb(16 26 19 / 45%) 62%, rgb(16 26 19 / 88%) 100%),
+      linear-gradient(90deg, rgb(16 26 19 / 50%), transparent 65%);
+  }
+  .hero__content {
+    display: grid;
+    gap: var(--space-m);
+    justify-items: start;
+  }
+  .hero__content :global(.hero__logo) {
+    inline-size: clamp(6.5rem, 5rem + 5vw, 9rem);
+    color: var(--cream);
+  }
+  .hero__title {
+    max-width: 14ch;
+    font-size: clamp(2.6rem, 1.6rem + 5vw, 5.75rem);
+    font-weight: 800;
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+  }
+  .hero__subtitle {
+    max-width: 34ch;
+    font-size: var(--step-1);
+    line-height: 1.5;
+    color: var(--cream);
+  }
+  .hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+  }
+  .hero__visit {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.75rem;
+    margin-block-start: var(--space-l);
+    padding-block-start: var(--space-s);
+    border-block-start: 1px solid rgb(245 240 230 / 25%);
+    font-size: var(--step--1);
+    color: var(--cream-muted);
+  }
+  .hero__visit span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hero__content > :global(*) {
+      animation: rise 1s var(--ease-out) both;
+    }
+    .hero__content > :global(*:nth-child(2)) {
+      animation-delay: 0.08s;
+    }
+    .hero__content > :global(*:nth-child(3)) {
+      animation-delay: 0.16s;
+    }
+    .hero__content > :global(*:nth-child(4)) {
+      animation-delay: 0.24s;
+    }
+    @keyframes rise {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+    }
+  }
+
+  .section-heading {
+    display: grid;
+    gap: var(--space-s);
+    margin-block-end: var(--space-l);
+  }
+  .section-heading--split {
+    grid-template-columns: 1fr auto;
+    align-items: end;
+  }
+  @media (max-width: 640px) {
+    .section-heading--split {
+      grid-template-columns: 1fr;
+      justify-items: start;
+    }
+  }
+
+  .intro__grid {
+    display: grid;
+    gap: var(--space-xl);
+    align-items: center;
+  }
+  @media (min-width: 900px) {
+    .intro__grid {
+      grid-template-columns: 1.15fr 1fr;
+    }
+  }
+  .intro__text {
+    display: grid;
+    gap: var(--space-m);
+    justify-items: start;
+  }
+  .intro__statement {
+    font-size: var(--step-3);
+    font-weight: 700;
+    line-height: 1.18;
+  }
+  .intro__photos {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 0.7fr;
+    align-items: end;
+  }
+  .intro__photos :global(.intro__photo) {
+    overflow: hidden;
+    border-radius: var(--radius-m);
+    box-shadow: var(--shadow-lift);
+  }
+  .intro__photos :global(.intro__photo--tall) {
+    grid-column: 1 / 2;
+    grid-row: 1;
+    aspect-ratio: 3 / 4;
+  }
+  .intro__photos :global(.intro__photo--small) {
+    grid-column: 2 / 3;
+    grid-row: 1;
+    aspect-ratio: 3 / 4;
+    margin-inline-start: -18%;
+    margin-block-end: -12%;
+    border: 6px solid var(--cream);
+  }
+
+  .restaurant {
+    display: grid;
+  }
+  @media (min-width: 900px) {
+    .restaurant {
+      grid-template-columns: 1fr 1fr;
+      min-block-size: 40rem;
+    }
+  }
+  .restaurant__media {
+    min-block-size: 22rem;
+  }
+  .restaurant__media :global(.picture) {
+    block-size: 100%;
+  }
+  .restaurant__text {
+    display: grid;
+    align-content: center;
+    gap: var(--space-m);
+    padding: var(--space-xl) var(--gutter);
+  }
+  @media (min-width: 900px) {
+    .restaurant__text {
+      padding-inline: var(--space-xl) max(var(--gutter), calc((100vw - var(--page-max)) / 2));
+    }
+  }
+  .restaurant__text h2 {
+    max-width: 18ch;
+  }
+  .restaurant__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+  }
+
+  .spaces__grid {
+    display: grid;
+    gap: var(--space-s);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    padding: 0;
+    list-style: none;
+  }
+  .space__link {
+    position: relative;
+    display: block;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+    color: var(--cream);
+    text-decoration: none;
+  }
+  .space__link :global(.space__photo) {
+    position: absolute;
+    inset: 0;
+    transition: transform 0.9s var(--ease-out);
+  }
+  .space__link:hover :global(.space__photo) {
+    transform: scale(1.05);
+  }
+  .space__link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 40%, rgb(20 28 22 / 88%));
+  }
+  .space__caption {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 1;
+    display: grid;
+    gap: 0.3rem;
+    padding: var(--space-m);
+  }
+  .space__title {
+    font-size: var(--step-1);
+    font-weight: 700;
+  }
+  .space__title::after {
+    content: "";
+    display: block;
+    inline-size: 2rem;
+    block-size: 2px;
+    margin-block-start: 0.5rem;
+    background: var(--copper);
+    transition: inline-size 0.4s var(--ease-out);
+  }
+  .space__link:hover .space__title::after {
+    inline-size: 3.5rem;
+  }
+  .space__text {
+    font-size: var(--step--1);
+    color: var(--cream-muted);
+  }
+  .spaces__more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-block-start: var(--space-m);
+    padding: 0;
+    list-style: none;
+  }
+  .spaces__more li {
+    padding: 0.45rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--wood) 35%, transparent);
+    border-radius: 999px;
+    font-size: var(--step--1);
+    font-weight: 600;
+    color: var(--wood);
+  }
+
+  .founders__grid {
+    display: grid;
+    gap: var(--space-l) var(--space-m);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    padding: 0;
+    list-style: none;
+  }
+  .founder__link {
+    display: grid;
+    gap: 0.35rem;
+    text-decoration: none;
+  }
+  .founder__link :global(.founder__photo) {
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    margin-block-end: var(--space-s);
+    border-radius: var(--radius-m);
+  }
+  .founder__title {
+    font-size: var(--step--1);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--copper-ink);
+  }
+  .founder__name {
+    font-size: var(--step-2);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .founder__link:hover .founder__name {
+    text-decoration: underline;
+    text-decoration-color: var(--copper);
+  }
+  .founder__summary {
+    margin-block-start: 0.5rem;
+    color: var(--wood);
+  }
+
+  .agenda__grid,
+  .news__grid {
+    display: grid;
+    gap: var(--space-m);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    padding: 0;
+    list-style: none;
+  }
+  .agenda__empty {
+    display: grid;
+    gap: var(--space-l);
+    justify-items: start;
+  }
+  .agenda__modalities {
+    display: grid;
+    gap: 0;
+    inline-size: 100%;
+    padding: 0;
+    list-style: none;
+    border-block-start: 1px solid rgb(245 240 230 / 15%);
+  }
+  .agenda__modalities li {
+    display: grid;
+    gap: 0.25rem 2rem;
+    padding-block: 1rem;
+    border-block-end: 1px solid rgb(245 240 230 / 15%);
+  }
+  @media (min-width: 700px) {
+    .agenda__modalities li {
+      grid-template-columns: 16rem 1fr;
+      align-items: baseline;
+    }
+  }
+  .agenda__modality {
+    font-size: var(--step-1);
+    font-weight: 700;
+  }
+
+  .club__grid {
+    display: grid;
+    gap: var(--space-l);
+    align-items: center;
+  }
+  @media (min-width: 900px) {
+    .club__grid {
+      grid-template-columns: 1.2fr 1fr;
+    }
+  }
+  .club__grid > div:first-child {
+    display: grid;
+    gap: var(--space-m);
+  }
+  .club__card {
+    display: grid;
+    gap: var(--space-m);
+    justify-items: start;
+    padding: var(--space-l);
+    border-radius: var(--radius-m);
+    background: var(--warm-white);
+    border-block-start: 3px solid var(--copper);
+    box-shadow: var(--shadow-soft);
+  }
+  .club__price {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+  }
+  .club__amount {
+    font-size: var(--step-4);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: var(--green-900);
+  }
+  .club__period {
+    color: var(--wood);
+  }
+  .club__perks {
+    display: grid;
+    gap: 0.55rem;
+    padding: 0;
+    list-style: none;
+  }
+  .club__perks li {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.6rem;
+    align-items: start;
+  }
+  .club__perks :global(svg) {
+    margin-block-start: 0.3rem;
+    color: var(--green-800);
+  }
+
+  .moments__strip {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: clamp(14rem, 22vw, 22rem);
+    gap: var(--space-s);
+    padding: 0 var(--gutter) var(--space-xs);
+    overflow-x: auto;
+    list-style: none;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: thin;
+  }
+  .moments__strip li {
+    scroll-snap-align: start;
+  }
+  .moments__strip a {
+    display: block;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+  }
+</style>

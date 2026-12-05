@@ -1,0 +1,199 @@
+---
+import { z } from "zod";
+import Icon from "../components/Icon.astro";
+import PageHero from "../components/PageHero.astro";
+import VisitInfo from "../components/VisitInfo.astro";
+import { db } from "../db";
+import { contactMessages } from "../db/schema";
+import Base from "../layouts/Base.astro";
+import { isBot, parseForm } from "../lib/forms";
+import { contactInbox, MailNotConfigured, sendMail } from "../lib/mail";
+import { allowHit } from "../lib/rate-limit";
+import { getSetting, whatsappLink } from "../lib/settings";
+
+const TOPICS = {
+  contato: "Dúvidas, reservas e informações",
+  evento: "Eventos privativos e corporativos",
+  parceria: "Parcerias e fornecedores",
+  privacidade: "Privacidade e dados pessoais (LGPD)",
+} as const;
+
+const schema = z.object({
+  topic: z.enum(["contato", "evento", "parceria", "privacidade"], "Escolha o assunto."),
+  name: z.string().trim().min(2, "Informe seu nome.").max(120),
+  email: z.email("Informe um e-mail válido.").trim().toLowerCase().max(254),
+  phone: z.string().trim().max(30).default(""),
+  message: z.string().trim().min(10, "Escreva sua mensagem (mínimo de 10 caracteres).").max(4000),
+  consent: z.literal("on", "É preciso concordar com o uso dos dados para responder."),
+});
+
+const site = await getSetting("site");
+let values: Record<string, string> = { topic: Astro.url.searchParams.get("assunto") ?? "contato" };
+let errors: Record<string, string> = {};
+let sent = Astro.url.searchParams.get("enviado") === "1";
+let formError: string | null = null;
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  if (isBot(form)) return Astro.redirect("/contato?enviado=1", 303);
+  const result = parseForm(form, schema);
+  values = result.values;
+  if (!(await allowHit("contact", Astro.clientAddress, 5, 3600))) {
+    formError = "Muitas mensagens em pouco tempo. Tente novamente mais tarde ou fale pelo WhatsApp.";
+  } else if (result.ok) {
+    const { topic, name, email, phone, message } = result.data;
+    await db.insert(contactMessages).values({ topic, name, email, phone: phone || null, message });
+    try {
+      await sendMail({
+        to: contactInbox(),
+        replyTo: email,
+        subject: `[Site] ${TOPICS[topic]}: ${name}`,
+        paragraphs: [`Nova mensagem pelo site (${TOPICS[topic]}).`, `Nome: ${name}`, `E-mail: ${email}`, phone ? `Telefone: ${phone}` : "", message].filter(
+          Boolean,
+        ),
+      });
+    } catch (error) {
+      // The message is already stored and listed in the admin panel.
+      if (!(error instanceof MailNotConfigured)) console.error("Contact notification failed:", (error as Error).message);
+    }
+    return Astro.redirect("/contato?enviado=1", 303);
+  } else {
+    errors = result.errors;
+  }
+  Astro.response.status = 422;
+  sent = false;
+}
+const describedBy = (field: string) => (errors[field] ? `${field}-error` : undefined);
+---
+
+<Base title="Contato" description={`Fale com a Esquina da Cachaça: ${site.phoneDisplay}, ${site.email}. ${site.street}, ${site.district}, ${site.city}/${site.region}.`} cacheable={Astro.request.method === "GET" && !sent}>
+  <PageHero title="Contato" lead="Reservas, eventos, parcerias ou só uma boa prosa sobre cachaça." trail={[{ href: "/contato", label: "Contato" }]} />
+
+  <section class="section surface-white">
+    <div class="container contact">
+      <div class="contact__channels">
+        <h2 class="heading-l">Fale com a gente</h2>
+        <a class="channel" href={whatsappLink(site.whatsapp, "Olá! Vim pelo site da Esquina da Cachaça.")} rel="noopener" target="_blank">
+          <Icon name="whatsapp" size={28} />
+          <span><strong>WhatsApp</strong>{site.phoneDisplay}</span>
+        </a>
+        <a class="channel" href={`mailto:${site.email}`}>
+          <Icon name="mail" size={28} />
+          <span><strong>E-mail</strong>{site.email}</span>
+        </a>
+        {
+          site.instagram && (
+            <a class="channel" href={`https://www.instagram.com/${site.instagram}`} rel="noopener" target="_blank">
+              <Icon name="instagram" size={28} />
+              <span>
+                <strong>Instagram</strong>@{site.instagram}
+              </span>
+            </a>
+          )
+        }
+      </div>
+
+      <div class="contact__form">
+        {sent && <p class="notice" role="status">Mensagem enviada. Responderemos pelo e-mail informado.</p>}
+        {formError && <p class="notice notice--error" role="alert">{formError}</p>}
+        <form method="post" novalidate class="form">
+          <div class="honeypot" aria-hidden="true">
+            <label for="website">Deixe em branco</label>
+            <input id="website" name="website" tabindex="-1" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="topic">Assunto</label>
+            <select id="topic" name="topic" aria-describedby={describedBy("topic")}>
+              {Object.entries(TOPICS).map(([key, label]) => <option value={key} selected={values.topic === key}>{label}</option>)}
+            </select>
+            {errors.topic && <p id="topic-error" class="field-error">{errors.topic}</p>}
+          </div>
+          <div class="form__row">
+            <div class="field">
+              <label for="name">Nome</label>
+              <input id="name" name="name" autocomplete="name" required maxlength="120" value={values.name ?? ""} aria-invalid={errors.name ? "true" : undefined} aria-describedby={describedBy("name")} />
+              {errors.name && <p id="name-error" class="field-error">{errors.name}</p>}
+            </div>
+            <div class="field">
+              <label for="email">E-mail</label>
+              <input id="email" name="email" type="email" autocomplete="email" required maxlength="254" value={values.email ?? ""} aria-invalid={errors.email ? "true" : undefined} aria-describedby={describedBy("email")} />
+              {errors.email && <p id="email-error" class="field-error">{errors.email}</p>}
+            </div>
+          </div>
+          <div class="field">
+            <label for="phone">Telefone <span class="field-hint">(opcional)</span></label>
+            <input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="30" value={values.phone ?? ""} />
+          </div>
+          <div class="field">
+            <label for="message">Mensagem</label>
+            <textarea id="message" name="message" required maxlength="4000" rows="6" aria-invalid={errors.message ? "true" : undefined} aria-describedby={describedBy("message")}>{values.message ?? ""}</textarea>
+            {errors.message && <p id="message-error" class="field-error">{errors.message}</p>}
+          </div>
+          <label class="check">
+            <input type="checkbox" name="consent" required checked={values.consent === "on"} aria-describedby={describedBy("consent")} />
+            <span>Concordo com o uso destes dados para responder à minha mensagem, conforme a <a href="/privacidade">política de privacidade</a>.</span>
+          </label>
+          {errors.consent && <p id="consent-error" class="field-error">{errors.consent}</p>}
+          <button class="button" type="submit">Enviar mensagem <Icon name="arrow" /></button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section class="section surface-cream" aria-label="Como chegar">
+    <div class="container">
+      <VisitInfo site={site} />
+    </div>
+  </section>
+</Base>
+
+<style>
+  .contact {
+    display: grid;
+    gap: var(--space-xl);
+  }
+  @media (min-width: 950px) {
+    .contact {
+      grid-template-columns: 0.8fr 1.2fr;
+      align-items: start;
+    }
+  }
+  .contact__channels {
+    display: grid;
+    gap: var(--space-s);
+  }
+  .channel {
+    display: flex;
+    align-items: center;
+    gap: var(--space-s);
+    padding: var(--space-m);
+    border-radius: var(--radius-m);
+    background: var(--cream);
+    text-decoration: none;
+    color: var(--green-900);
+    transition: background-color 0.25s var(--ease-out);
+  }
+  .channel:hover {
+    background: var(--cream-200);
+  }
+  .channel span {
+    display: grid;
+    color: var(--ink);
+  }
+  .contact__form {
+    display: grid;
+    gap: var(--space-m);
+  }
+  .form {
+    display: grid;
+    gap: var(--space-s);
+  }
+  .form__row {
+    display: grid;
+    gap: var(--space-s);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  }
+  .form .button {
+    justify-self: start;
+  }
+</style>

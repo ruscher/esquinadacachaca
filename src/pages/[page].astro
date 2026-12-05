@@ -1,0 +1,35 @@
+---
+import PageHero from "../components/PageHero.astro";
+import Base from "../layouts/Base.astro";
+import { getPage } from "../lib/content";
+import { plainText, renderRichText } from "../lib/richtext";
+
+// Pages whose whole content is the editable text; the rest have their own route.
+const TEXT_PAGES = new Set(["bar-lamparina", "emporio", "privacidade", "cookies", "termos", "cancelamento", "reembolso", "consumo-responsavel"]);
+
+const slug = Astro.params.page ?? "";
+const page = TEXT_PAGES.has(slug) ? await getPage(slug) : null;
+if (!page) return Astro.rewrite("/404");
+const isLegal = !page.cover;
+---
+
+<Base title={page.title} description={page.seoDescription ?? page.lead ?? plainText(page.body)} image={page.cover}>
+  <PageHero title={page.title} lead={page.lead} picture={page.cover} trail={[{ href: `/${page.slug}`, label: page.title }]} />
+  <section class="section surface-white">
+    <div class:list={["container", { "container--narrow": isLegal }]}>
+      <div class="prose page-body" set:html={renderRichText(page.body)} />
+      {isLegal && <p class="page-updated muted">Atualizado em {page.updatedAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}.</p>}
+    </div>
+  </section>
+</Base>
+
+<style>
+  .page-body {
+    font-size: var(--step-1);
+    line-height: 1.6;
+  }
+  .page-updated {
+    margin-block-start: var(--space-l);
+    font-size: var(--step--1);
+  }
+</style>

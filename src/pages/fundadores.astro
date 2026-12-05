@@ -1,0 +1,85 @@
+---
+import PageHero from "../components/PageHero.astro";
+import Picture from "../components/Picture.astro";
+import Base from "../layouts/Base.astro";
+import { getFounders } from "../lib/content";
+import { slugify } from "../lib/format";
+import { renderRichText } from "../lib/richtext";
+
+const founders = await getFounders();
+const origin = Astro.site ?? Astro.url;
+const jsonLd = founders.map((founder) => ({
+  "@context": "https://schema.org",
+  "@type": "Person",
+  name: founder.name,
+  jobTitle: founder.title,
+  worksFor: { "@type": "Organization", name: "Esquina da Cachaça", url: new URL("/", origin).href },
+}));
+---
+
+<Base
+  title="Fundadores"
+  description={`Conheça quem está por trás da Esquina da Cachaça: ${founders.map((founder) => founder.name).join(", ")}.`}
+  image={founders[0]?.photo}
+  jsonLd={jsonLd}
+>
+  <PageHero
+    title="Os fundadores"
+    lead="Histórias diferentes e uma paixão em comum: a cachaça brasileira como patrimônio cultural."
+    trail={[{ href: "/fundadores", label: "Fundadores" }]}
+  />
+
+  {
+    founders.map((founder, index) => (
+      <section class:list={["section", index % 2 === 0 ? "surface-white" : "surface-cream"]} id={slugify(founder.name)} aria-labelledby={`${slugify(founder.name)}-name`}>
+        <div class:list={["container", "founder", { "founder--reverse": index % 2 === 1 }]}>
+          {founder.photo && <Picture picture={founder.photo} sizes="(min-width: 900px) 38vw, 100vw" class="founder__photo reveal" priority={index === 0} />}
+          <div class="founder__text">
+            <p class="eyebrow">{founder.title}</p>
+            <h2 id={`${slugify(founder.name)}-name`} class="heading-xl">
+              {founder.name}
+            </h2>
+            <div class="prose founder__bio" set:html={renderRichText(founder.biography)} />
+            {founder.instagram && (
+              <a class="text-link" href={`https://www.instagram.com/${founder.instagram}`} rel="noopener" target="_blank">
+                @{founder.instagram}
+              </a>
+            )}
+          </div>
+        </div>
+      </section>
+    ))
+  }
+</Base>
+
+<style>
+  .founder {
+    display: grid;
+    gap: var(--space-l);
+    align-items: center;
+  }
+  @media (min-width: 900px) {
+    .founder {
+      grid-template-columns: 0.85fr 1.15fr;
+      gap: var(--space-xl);
+    }
+    .founder--reverse :global(.founder__photo) {
+      order: 2;
+    }
+  }
+  .founder :global(.founder__photo) {
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+    box-shadow: var(--shadow-lift);
+  }
+  .founder__text {
+    display: grid;
+    gap: var(--space-m);
+    justify-items: start;
+  }
+  .founder__bio {
+    font-size: var(--step-1);
+    line-height: 1.6;
+  }
+</style>

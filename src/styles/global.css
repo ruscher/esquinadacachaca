@@ -1,0 +1,549 @@
+/*
+ * Esquina da Cachaça design tokens and base styles.
+ * Brand colors come from page 16 of the identity manual; the browns, creams and
+ * the copper tints are the digital complement. Contrast (WCAG 2.2):
+ *   ink on cream 13.2, wood on cream 6.1, copper-ink on cream 4.95,
+ *   cream on green 11.1, copper-light on green 5.3.
+ * Plain copper (#D36916) reaches only 3.2-3.5: lines, icons and text of 24px+.
+ */
+@layer reset, tokens, base, layout, utilities;
+
+@layer tokens {
+  :root {
+    --green-900: #1e3926;
+    --green-800: #1e4b26;
+    --green-700: #2b5e35;
+    --green-100: #dfe6dc;
+    --copper: #d36916;
+    --copper-ink: #a4500f;
+    --copper-light: #e8955a;
+    --coffee: #38251c;
+    --wood: #75523b;
+    --cream: #f5f0e6;
+    --cream-200: #ece4d4;
+    --cream-muted: #c9c2b3;
+    --warm-white: #fcfaf6;
+    --ink: #242820;
+    --danger: #a32a1c;
+    --success: #1e6b33;
+
+    --font-sans: "Manrope Variable", "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+    --step--1: clamp(0.84rem, 0.82rem + 0.1vw, 0.9rem);
+    --step-0: clamp(1rem, 0.97rem + 0.15vw, 1.0625rem);
+    --step-1: clamp(1.2rem, 1.13rem + 0.35vw, 1.4rem);
+    --step-2: clamp(1.45rem, 1.3rem + 0.7vw, 1.85rem);
+    --step-3: clamp(1.8rem, 1.5rem + 1.4vw, 2.6rem);
+    --step-4: clamp(2.2rem, 1.7rem + 2.4vw, 3.6rem);
+    --step-5: clamp(2.7rem, 1.9rem + 3.8vw, 5rem);
+
+    --space-2xs: 0.375rem;
+    --space-xs: 0.625rem;
+    --space-s: 1rem;
+    --space-m: 1.5rem;
+    --space-l: clamp(2rem, 1.6rem + 2vw, 3rem);
+    --space-xl: clamp(3rem, 2.2rem + 4vw, 5.5rem);
+    --space-2xl: clamp(4.5rem, 3rem + 7vw, 9rem);
+
+    --measure: 66ch;
+    --page-max: 1320px;
+    --gutter: clamp(1.25rem, 0.8rem + 2.4vw, 3rem);
+    --radius-s: 4px;
+    --radius-m: 10px;
+    --shadow-soft: 0 1px 2px rgb(36 40 32 / 6%), 0 8px 24px -12px rgb(36 40 32 / 18%);
+    --shadow-lift: 0 2px 4px rgb(36 40 32 / 8%), 0 24px 48px -24px rgb(36 40 32 / 35%);
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --header-height: 4.5rem;
+    --focus-ring: 0 0 0 3px var(--warm-white), 0 0 0 5px var(--copper-ink);
+  }
+}
+
+@layer reset {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  * {
+    margin: 0;
+  }
+  img,
+  picture,
+  svg,
+  video {
+    display: block;
+    max-width: 100%;
+  }
+  input,
+  button,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+  p,
+  h1,
+  h2,
+  h3,
+  h4 {
+    overflow-wrap: break-word;
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    scroll-padding-top: calc(var(--header-height) + 1rem);
+    hanging-punctuation: first last;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+  body {
+    min-height: 100dvh;
+    font-family: var(--font-sans);
+    font-size: var(--step-0);
+    font-optical-sizing: auto;
+    line-height: 1.65;
+    color: var(--ink);
+    background: var(--cream);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+    text-wrap: balance;
+  }
+  p,
+  li {
+    text-wrap: pretty;
+  }
+  a {
+    color: inherit;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+    border-radius: var(--radius-s);
+  }
+  ::selection {
+    background: var(--green-800);
+    color: var(--warm-white);
+  }
+  [hidden] {
+    /* biome-ignore lint/complexity/noImportantStyles: layered reset must beat unlayered component display rules */
+    display: none !important;
+  }
+}
+
+@layer layout {
+  .container {
+    width: min(100% - 2 * var(--gutter), var(--page-max));
+    margin-inline: auto;
+  }
+  .container--narrow {
+    width: min(100% - 2 * var(--gutter), 860px);
+    margin-inline: auto;
+  }
+  .section {
+    padding-block: var(--space-2xl);
+  }
+  .section--tight {
+    padding-block: var(--space-xl);
+  }
+  .surface-cream {
+    background: var(--cream);
+  }
+  .surface-white {
+    background: var(--warm-white);
+  }
+  .surface-green {
+    background: var(--green-900);
+    color: var(--cream);
+  }
+  .surface-coffee {
+    background: var(--coffee);
+    color: var(--cream);
+  }
+  /* Alembic pattern from the identity manual, tinted by the surface. */
+  .patterned {
+    position: relative;
+    isolation: isolate;
+  }
+  .patterned::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: currentColor;
+    opacity: 0.06;
+    mask: url("/brand/pattern-unit.webp") repeat 0 0 / 176px auto;
+    pointer-events: none;
+  }
+  .stack > * + * {
+    margin-block-start: var(--stack-space, var(--space-s));
+  }
+  .prose {
+    max-width: var(--measure);
+  }
+  .prose > * + * {
+    margin-block-start: 1em;
+  }
+  .prose h2 {
+    font-size: var(--step-2);
+    margin-block-start: 1.6em;
+  }
+  .prose h3 {
+    font-size: var(--step-1);
+    margin-block-start: 1.4em;
+  }
+  .prose ul {
+    padding-inline-start: 1.2em;
+  }
+  .prose li + li {
+    margin-block-start: 0.35em;
+  }
+  .prose li::marker {
+    color: var(--copper);
+  }
+  .prose blockquote {
+    border-inline-start: 3px solid var(--copper);
+    padding-inline-start: 1.1em;
+    font-size: var(--step-1);
+    font-weight: 500;
+    line-height: 1.45;
+  }
+  .prose a {
+    color: var(--green-800);
+    font-weight: 600;
+  }
+  .surface-green .prose a,
+  .surface-coffee .prose a {
+    color: var(--copper-light);
+  }
+}
+
+@layer utilities {
+  .visually-hidden {
+    /* biome-ignore lint/complexity/noImportantStyles: utility must win over component positioning */
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75em;
+    font-size: var(--step--1);
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--copper-ink);
+  }
+  .eyebrow::before {
+    content: "";
+    inline-size: 2.25rem;
+    block-size: 1px;
+    background: var(--copper);
+  }
+  .surface-green .eyebrow,
+  .surface-coffee .eyebrow {
+    color: var(--copper-light);
+  }
+  .lead {
+    font-size: var(--step-1);
+    line-height: 1.55;
+    color: var(--wood);
+    max-width: 52ch;
+  }
+  .surface-green .lead,
+  .surface-coffee .lead {
+    color: var(--cream-muted);
+  }
+  .display {
+    font-size: var(--step-4);
+  }
+  .heading-xl {
+    font-size: var(--step-3);
+  }
+  .heading-l {
+    font-size: var(--step-2);
+  }
+  .muted {
+    color: var(--wood);
+  }
+  .surface-green .muted,
+  .surface-coffee .muted {
+    color: var(--cream-muted);
+  }
+  /* Focal point of cropped photos, snapped to 10% (no inline styles under CSP). */
+  .fx-0 {
+    --fx: 0%;
+  }
+  .fx-10 {
+    --fx: 10%;
+  }
+  .fx-20 {
+    --fx: 20%;
+  }
+  .fx-30 {
+    --fx: 30%;
+  }
+  .fx-40 {
+    --fx: 40%;
+  }
+  .fx-50 {
+    --fx: 50%;
+  }
+  .fx-60 {
+    --fx: 60%;
+  }
+  .fx-70 {
+    --fx: 70%;
+  }
+  .fx-80 {
+    --fx: 80%;
+  }
+  .fx-90 {
+    --fx: 90%;
+  }
+  .fx-100 {
+    --fx: 100%;
+  }
+  .fy-0 {
+    --fy: 0%;
+  }
+  .fy-10 {
+    --fy: 10%;
+  }
+  .fy-20 {
+    --fy: 20%;
+  }
+  .fy-30 {
+    --fy: 30%;
+  }
+  .fy-40 {
+    --fy: 40%;
+  }
+  .fy-50 {
+    --fy: 50%;
+  }
+  .fy-60 {
+    --fy: 60%;
+  }
+  .fy-70 {
+    --fy: 70%;
+  }
+  .fy-80 {
+    --fy: 80%;
+  }
+  .fy-90 {
+    --fy: 90%;
+  }
+  .fy-100 {
+    --fy: 100%;
+  }
+}
+
+/* Buttons are shared by every page and the admin. */
+.button {
+  --button-bg: var(--green-800);
+  --button-fg: var(--warm-white);
+  --button-border: var(--green-800);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  min-block-size: 3rem;
+  padding: 0.7em 1.5em;
+  border: 1px solid var(--button-border);
+  border-radius: 999px;
+  background: var(--button-bg);
+  color: var(--button-fg);
+  font-weight: 700;
+  font-size: var(--step--1);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 0.25s var(--ease-out),
+    color 0.25s var(--ease-out),
+    border-color 0.25s var(--ease-out),
+    transform 0.25s var(--ease-out);
+}
+.button:hover {
+  --button-bg: var(--green-900);
+  --button-border: var(--green-900);
+}
+.button:active {
+  transform: translateY(1px);
+}
+.button svg {
+  inline-size: 1.1em;
+  block-size: 1.1em;
+  transition: transform 0.3s var(--ease-out);
+}
+.button:hover svg {
+  transform: translateX(3px);
+}
+.button--light {
+  --button-bg: var(--cream);
+  --button-fg: var(--green-900);
+  --button-border: var(--cream);
+}
+.button--light:hover {
+  --button-bg: var(--warm-white);
+  --button-border: var(--warm-white);
+}
+.button--ghost {
+  --button-bg: transparent;
+  --button-fg: currentColor;
+  --button-border: currentColor;
+}
+.button--ghost:hover {
+  --button-bg: color-mix(in srgb, currentColor 10%, transparent);
+  --button-border: currentColor;
+}
+.button--small {
+  min-block-size: 2.5rem;
+  padding: 0.5em 1.1em;
+}
+.button--danger {
+  --button-bg: var(--danger);
+  --button-border: var(--danger);
+}
+.button[disabled],
+.button[aria-disabled="true"] {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  font-weight: 700;
+  font-size: var(--step--1);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--green-800);
+  border-block-end: 1px solid var(--copper);
+  padding-block-end: 0.2em;
+}
+.surface-green .text-link,
+.surface-coffee .text-link {
+  color: var(--cream);
+}
+
+/* Forms */
+.check {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem;
+  align-items: start;
+  font-size: var(--step--1);
+  line-height: 1.5;
+}
+.check input {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin-block-start: 0.1rem;
+  accent-color: var(--green-800);
+}
+.field {
+  display: grid;
+  gap: 0.4rem;
+}
+.field label,
+.field legend {
+  font-weight: 600;
+  font-size: var(--step--1);
+}
+.field input,
+.field select,
+.field textarea {
+  inline-size: 100%;
+  min-block-size: 3rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--wood) 45%, transparent);
+  border-radius: var(--radius-s);
+  background: var(--warm-white);
+  color: var(--ink);
+}
+.field textarea {
+  min-block-size: 8rem;
+  resize: vertical;
+}
+.field input:focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible {
+  border-color: var(--green-800);
+}
+.field [aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.field-hint {
+  font-size: var(--step--1);
+  color: var(--wood);
+}
+.field-error {
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--danger);
+}
+.notice {
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-s);
+  border-inline-start: 4px solid var(--green-800);
+  background: var(--green-100);
+  color: var(--ink);
+}
+.notice--error {
+  border-color: var(--danger);
+  background: #f6e3df;
+}
+.notice--warning {
+  border-color: var(--copper);
+  background: #f8e9dc;
+}
+.honeypot {
+  position: absolute;
+  inset-inline-start: -10000px;
+}
+
+/* Photographs settle in as they enter the viewport; CSS only, skipped when the
+   browser lacks scroll-driven animations or the visitor prefers less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+    @keyframes reveal {
+      from {
+        opacity: 0.2;
+        transform: translateY(32px) scale(0.985);
+      }
+    }
+  }
+}
