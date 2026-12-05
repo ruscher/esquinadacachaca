@@ -47,6 +47,7 @@ if (Astro.request.method === "POST" && online) {
   Astro.response.status = 422;
 }
 const cover = pictures.get("barril-amburana") ?? null;
+const mug = pictures.get("caneca-logo");
 ---
 
 <Base
@@ -82,7 +83,7 @@ const cover = pictures.get("barril-amburana") ?? null;
             ))
           }
         </ul>
-        {pictures.get("caneca-logo") && <Picture picture={pictures.get("caneca-logo")!} sizes="(min-width: 1000px) 40vw, 100vw" class="club__photo" />}
+        {mug && <Picture picture={mug} sizes="(min-width: 1000px) 40vw, 100vw" class="club__photo" />}
       </div>
 
       <aside class="club__aside" id="assinar">

@@ -1,9 +1,9 @@
 """Extract the official brand vectors from the identity PDFs into public/brand/.
 
 The PDFs are the source of truth: pages are converted with pdftocairo, cropped to
-their drawing with Inkscape, coordinates rounded to 0.01 user units and the brand
-greens (Inkscape writes them as hex) replaced by `currentColor`, so one file serves
-every color variant.
+their drawing with Inkscape, coordinates rounded to 0.1 user units (about 0.05 px
+at the largest size the site uses) and the brand greens (Inkscape writes them as
+hex) replaced by `currentColor`, so one file serves every color variant.
 
 Usage: python3 -I scripts/extract_brand.py <logo.pdf> <manual.pdf>
 """
@@ -27,7 +27,7 @@ PAGES = [
 ]
 
 GREEN_FILLS = re.compile(r"#1e(3926|4b26)", re.IGNORECASE)
-LONG_DECIMAL = re.compile(r"-?\d+\.\d{3,}")
+LONG_DECIMAL = re.compile(r"-?\d+\.\d{2,}")
 
 
 def run(argv: list[str]) -> None:
@@ -36,7 +36,7 @@ def run(argv: list[str]) -> None:
 
 def compact(svg: str) -> str:
     svg = GREEN_FILLS.sub("currentColor", svg)
-    svg = LONG_DECIMAL.sub(lambda m: f"{float(m.group()):.2f}".rstrip("0").rstrip("."), svg)
+    svg = LONG_DECIMAL.sub(lambda m: f"{float(m.group()):.1f}".rstrip("0").rstrip("."), svg)
     svg = re.sub(r"<\?xml[^>]*>\s*", "", svg)
     svg = re.sub(r"<metadata.*?</metadata>", "", svg, flags=re.DOTALL)
     svg = re.sub(r"\n\s*", "\n", svg)

@@ -22,18 +22,13 @@ const [home, site, club, courses, founders, agenda, news, gallery] = await Promi
   getGallery("espaco", 7),
 ]);
 
-const pictures = await picturesBySlug([
-  home.heroImage,
-  "charcutaria-panela",
-  "charcutaria-detalhe",
-  "barril-amburana",
-  "fachada-letreiro",
-  "sala-de-blend",
-  "alambique-cobre",
-  "prateleira-luz",
-  "dose-servida",
-  "torre-barris",
-]);
+const SPACES = [
+  { title: "Restaurante", text: "Comida brasileira com sugestão de dose para cada prato.", href: "/restaurante", photo: "salao-verde" },
+  { title: "Bar Lamparina", text: "Coquetelaria autoral com cachaça e música ao vivo.", href: "/bar-lamparina", photo: "dose-servida" },
+  { title: "Barris exclusivos", text: "Mais de 20 tipos de barris para degustação.", href: "/a-esquina#espacos", photo: "torre-barris" },
+  { title: "Espaço alambique", text: "O cobre que dá forma à cachaça, de perto.", href: "/a-esquina#espacos", photo: "alambique-cobre" },
+];
+const pictures = await picturesBySlug([home.heroImage, "charcutaria-panela", "fachada-letreiro", "barril-amburana", ...SPACES.map((space) => space.photo)]);
 const picture = (slug: string) => {
   const found = pictures.get(slug);
   if (!found) throw new Error(`Photo "${slug}" is missing from media`);
@@ -41,12 +36,6 @@ const picture = (slug: string) => {
 };
 const hero = picture(home.heroImage);
 
-const SPACES = [
-  { title: "Restaurante", text: "Comida brasileira com sugestão de dose para cada prato.", href: "/restaurante", photo: "charcutaria-detalhe" },
-  { title: "Bar Lamparina", text: "Coquetelaria autoral com cachaça e música ao vivo.", href: "/bar-lamparina", photo: "dose-servida" },
-  { title: "Barris exclusivos", text: "Mais de 20 tipos de barris para degustação.", href: "/a-esquina#espacos", photo: "torre-barris" },
-  { title: "Espaço alambique", text: "O cobre que dá forma à cachaça, de perto.", href: "/a-esquina#espacos", photo: "alambique-cobre" },
-];
 const MORE = ["Empório", "Clube de assinatura", "Cursos especializados", "Museu da Cachaça", "Biblioteca temática", "Sala de Blend"];
 
 const origin = Astro.site ?? Astro.url;
@@ -497,9 +486,14 @@ const jsonLd = [
   .spaces__grid {
     display: grid;
     gap: var(--space-s);
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
     padding: 0;
     list-style: none;
+  }
+  @media (min-width: 700px) {
+    .spaces__grid {
+      grid-template-columns: repeat(4, 1fr);
+    }
   }
   .space__link {
     position: relative;

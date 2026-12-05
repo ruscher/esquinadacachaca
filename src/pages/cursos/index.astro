@@ -8,8 +8,13 @@ import { listActivities } from "../../lib/content";
 import { picturesBySlug } from "../../lib/media";
 import { getSetting } from "../../lib/settings";
 
-const [courses, settings, pictures] = await Promise.all([listActivities(["course"]), getSetting("courses"), picturesBySlug(["sala-de-blend", "dose-servida"])]);
-const cover = pictures.get("sala-de-blend") ?? null;
+const [courses, settings, pictures] = await Promise.all([
+  listActivities(["course"]),
+  getSetting("courses"),
+  picturesBySlug(["prateleira-luz", "dose-servida"]),
+]);
+const cover = pictures.get("prateleira-luz") ?? null;
+const sidePhoto = pictures.get("dose-servida");
 ---
 
 <Base title="Cursos" description={`Cursos da Esquina da Cachaça em Brasília: ${settings.modalities.map((modality) => modality.title).join(", ")}. ${settings.agendaNotice}`} image={cover}>
@@ -55,7 +60,7 @@ const cover = pictures.get("sala-de-blend") ?? null;
 
   <section class="section surface-white">
     <div class="container interest-grid">
-      {pictures.get("dose-servida") && <Picture picture={pictures.get("dose-servida")!} sizes="(min-width: 900px) 40vw, 100vw" class="interest-photo" />}
+      {sidePhoto && <Picture picture={sidePhoto} sizes="(min-width: 900px) 40vw, 100vw" class="interest-photo" />}
       <InterestForm topic="curso" heading="Fique por dentro da agenda" intro="Receba por e-mail a abertura de novas turmas." />
     </div>
   </section>

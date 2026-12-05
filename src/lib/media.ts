@@ -60,7 +60,7 @@ export function focalClasses(picture: Pick<Picture, "focalX" | "focalY">): strin
 
 export const UPLOAD_LIMIT_BYTES = 15 * 1024 * 1024;
 const ACCEPTED_FORMATS = new Set(["jpeg", "png", "webp", "avif"]);
-const WIDTHS = [480, 768, 1080, 1600, 2400];
+const WIDTHS = [480, 768, 1080, 1440, 1920, 2400];
 const LONG_EDGE = 2400;
 
 export class UploadError extends Error {}
@@ -118,7 +118,7 @@ async function encodeVariants(file: File): Promise<{ width: number; height: numb
   const variants: MediaVariant[] = [];
   for (const target of ladder) {
     const resized = sharp(oriented.data).resize({ width: target, withoutEnlargement: true });
-    const [avif, webp] = await Promise.all([resized.clone().avif({ quality: 55, effort: 4 }).toBuffer(), resized.clone().webp({ quality: 80 }).toBuffer()]);
+    const [avif, webp] = await Promise.all([resized.clone().avif({ quality: 50, effort: 4 }).toBuffer(), resized.clone().webp({ quality: 80 }).toBuffer()]);
     variants.push({
       width: target,
       avif: await store(`media/${key}-${target}.avif`, avif, "image/avif"),

@@ -1,13 +1,14 @@
 {
  "salao-prateleiras": {
-  "hash": "be571c9c31",
+  "hash": "e27d84c061",
   "width": 2400,
   "height": 1600,
   "widths": [
    480,
    768,
    1080,
-   1600,
+   1440,
+   1920,
    2400
   ],
   "alt": "Salão da Esquina da Cachaça com balcão de madeira e paredes inteiras de prateleiras iluminadas repletas de garrafas de cachaça",
@@ -18,14 +19,15 @@
   ]
  },
  "salao-teto-palha": {
-  "hash": "30ecf520f6",
+  "hash": "e3bc21756d",
   "width": 2400,
   "height": 1600,
   "widths": [
    480,
    768,
    1080,
-   1600,
+   1440,
+   1920,
    2400
   ],
   "alt": "Salão com teto de palha trançada, mesas de madeira com tampo de vidro e estantes de cachaças ao fundo",
@@ -36,14 +38,15 @@
   ]
  },
  "salao-amplo": {
-  "hash": "f30d8b19ae",
+  "hash": "db34f8b5e9",
   "width": 2400,
   "height": 1600,
   "widths": [
    480,
    768,
    1080,
-   1600,
+   1440,
+   1920,
    2400
   ],
   "alt": "Vista ampla do salão com mesas rústicas e o acervo de cachaças ao redor",
@@ -54,13 +57,14 @@
   ]
  },
  "prateleira-luz": {
-  "hash": "1d24ec19b3",
+  "hash": "225a9bc998",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Fileira de garrafas de cachaça envelhecida sob a luz quente de uma prateleira de madeira",
@@ -71,14 +75,15 @@
   ]
  },
  "estante-acervo": {
-  "hash": "38659961af",
+  "hash": "ef146b0026",
   "width": 2400,
   "height": 1600,
   "widths": [
    480,
    768,
    1080,
-   1600,
+   1440,
+   1920,
    2400
   ],
   "alt": "Estante de madeira com centenas de rótulos de cachaça de alambique organizados por prateleira",
@@ -89,14 +94,15 @@
   ]
  },
  "estante-detalhe": {
-  "hash": "a3d1770934",
+  "hash": "babb553b5a",
   "width": 2400,
   "height": 1600,
   "widths": [
    480,
    768,
    1080,
-   1600,
+   1440,
+   1920,
    2400
   ],
   "alt": "Detalhe das prateleiras do acervo com garrafas de diferentes formatos e regiões",
@@ -107,13 +113,14 @@
   ]
  },
  "estante-vertical": {
-  "hash": "0a283edd1b",
+  "hash": "0121a18ee3",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Prateleiras altas iluminadas com garrafas de cachaça de vários produtores",
@@ -124,14 +131,15 @@
   ]
  },
  "rotulos-remedin": {
-  "hash": "14dcc29bc0",
+  "hash": "beae654a59",
   "width": 2400,
   "height": 1600,
   "widths": [
    480,
    768,
    1080,
-   1600,
+   1440,
+   1920,
    2400
   ],
   "alt": "Garrafas da cachaça Remedin e outros rótulos parceiros dispostos sobre o balcão",
@@ -142,13 +150,14 @@
   ]
  },
  "rotulos-mesa": {
-  "hash": "1fed8767a5",
+  "hash": "28a53dfa6e",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Garrafas de cachaça artesanal em primeiro plano diante do acervo iluminado",
@@ -159,13 +168,14 @@
   ]
  },
  "rotulo-boi": {
-  "hash": "eb3234963d",
+  "hash": "49d4f762a5",
   "width": 1484,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1484
   ],
   "alt": "Garrafa e embalagem ilustrada de cachaça sobre a prateleira de madeira",
@@ -176,13 +186,14 @@
   ]
  },
  "rotulo-garrafa": {
-  "hash": "1ea9cf8e6d",
+  "hash": "ab8c700cfa",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Garrafa de cachaça com rótulo colorido em destaque no balcão",
@@ -193,13 +204,14 @@
   ]
  },
  "barril-amburana": {
-  "hash": "f660ce1d0d",
+  "hash": "e88eaede11",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Barril de carvalho com a marca Esquina da Cachaça gravada e a inscrição Amburana, em estrutura metálica verde",
@@ -210,13 +222,14 @@
   ]
  },
  "torre-barris": {
-  "hash": "27c6e3ce16",
+  "hash": "5782ca7a2d",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Torre metálica verde com barris de envelhecimento gravados com o logotipo da Esquina da Cachaça",
@@ -227,13 +240,14 @@
   ]
  },
  "barris-salao": {
-  "hash": "5ebaa103ce",
+  "hash": "2ce55fc1a0",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Barris de madeira empilhados em estrutura verde no salão",
@@ -244,14 +258,15 @@
   ]
  },
  "equipe-mesa": {
-  "hash": "58a8d5a742",
+  "hash": "9455c85127",
   "width": 2400,
   "height": 1600,
   "widths": [
    480,
    768,
    1080,
-   1600,
+   1440,
+   1920,
    2400
   ],
   "alt": "Equipe da Esquina da Cachaça reunida à mesa com garrafas de cachaça, diante das prateleiras iluminadas",
@@ -262,13 +277,14 @@
   ]
  },
  "equipe-vertical": {
-  "hash": "4ba72a97be",
+  "hash": "83e59e6ca9",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Equipe da Esquina da Cachaça à mesa de madeira no salão, com o acervo ao fundo",
@@ -279,13 +295,14 @@
   ]
  },
  "equipe-barris": {
-  "hash": "7b4d50f487",
+  "hash": "7f06a408a9",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Chef de dólmã verde e anfitrião de camisa caqui de braços cruzados ao lado da torre de barris",
@@ -296,13 +313,14 @@
   ]
  },
  "anotacoes": {
-  "hash": "95660e502c",
+  "hash": "ee18353d0c",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Anfitrião sorridente fazendo anotações à mesa, com a torre de barris ao lado",
@@ -313,13 +331,14 @@
   ]
  },
  "charcutaria-panela": {
-  "hash": "42b833ab87",
+  "hash": "a6c3b7d007",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Linguiça artesanal fatiada servida em panelinha de alumínio sobre tábua de madeira",
@@ -330,13 +349,14 @@
   ]
  },
  "charcutaria-detalhe": {
-  "hash": "78d552e85c",
+  "hash": "50232176f1",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Close da linguiça artesanal fatiada, com textura e cor do embutido em destaque",
@@ -347,13 +367,14 @@
   ]
  },
  "dose-servida": {
-  "hash": "f4312837ed",
+  "hash": "7213d589a8",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Atendente segurando garrafa de cachaça de rótulo indígena e dosador de aço",
@@ -364,13 +385,14 @@
   ]
  },
  "copo-garrafa": {
-  "hash": "5f2aef3292",
+  "hash": "f0a5d79462",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Copo com bebida espumada ao lado de garrafa de cachaça sobre o balcão de inox",
@@ -381,13 +403,14 @@
   ]
  },
  "revista-materia": {
-  "hash": "14e9717c3c",
+  "hash": "ac2befa012",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Revista aberta em reportagem sobre a Esquina da Cachaça, sobre mesa de palha trançada",
@@ -398,13 +421,14 @@
   ]
  },
  "revista-garrafa": {
-  "hash": "0da4296307",
+  "hash": "2e87ee1136",
   "width": 1600,
   "height": 2400,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Reportagem impressa sobre a Esquina da Cachaça ao lado de uma garrafa de cachaça",
@@ -415,13 +439,14 @@
   ]
  },
  "retrato-clayton": {
-  "hash": "5b64e44967",
+  "hash": "1ba9f09dd2",
   "width": 1521,
   "height": 1996,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1521
   ],
   "alt": "Retrato de Clayton Machado sentado à mesa diante do acervo de cachaças",
@@ -432,13 +457,14 @@
   ]
  },
  "retrato-joao": {
-  "hash": "ed8d254a70",
+  "hash": "c9e4d659b3",
   "width": 1521,
   "height": 1997,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1521
   ],
   "alt": "Retrato de João Faria sentado à mesa diante do acervo de cachaças",
@@ -449,7 +475,7 @@
   ]
  },
  "retrato-diego": {
-  "hash": "71f29015b7",
+  "hash": "d1ff8ee6de",
   "width": 1066,
   "height": 1600,
   "widths": [
@@ -465,7 +491,7 @@
   ]
  },
  "fachada-letreiro": {
-  "hash": "75707952f8",
+  "hash": "920aff1bab",
   "width": 960,
   "height": 1280,
   "widths": [
@@ -481,7 +507,7 @@
   ]
  },
  "alambique-cobre": {
-  "hash": "44e44780a2",
+  "hash": "49c94c03a1",
   "width": 960,
   "height": 1280,
   "widths": [
@@ -497,7 +523,7 @@
   ]
  },
  "sala-de-blend": {
-  "hash": "1365dd83d4",
+  "hash": "4a12309ac4",
   "width": 960,
   "height": 1280,
   "widths": [
@@ -513,7 +539,7 @@
   ]
  },
  "escada-so-trem-bao": {
-  "hash": "3bdf611261",
+  "hash": "4a898c18a1",
   "width": 960,
   "height": 1280,
   "widths": [
@@ -529,7 +555,7 @@
   ]
  },
  "salao-verde": {
-  "hash": "fa35504501",
+  "hash": "882a5c54d4",
   "width": 960,
   "height": 1280,
   "widths": [
@@ -545,7 +571,7 @@
   ]
  },
  "barris-parede": {
-  "hash": "d74eca19c4",
+  "hash": "e2002633e1",
   "width": 960,
   "height": 1280,
   "widths": [
@@ -561,7 +587,7 @@
   ]
  },
  "caneca-logo": {
-  "hash": "1d75a18df0",
+  "hash": "ca60487106",
   "width": 960,
   "height": 1280,
   "widths": [
@@ -577,7 +603,7 @@
   ]
  },
  "cozinha-arco": {
-  "hash": "e2dfc31d09",
+  "hash": "fa72fda12a",
   "width": 960,
   "height": 1280,
   "widths": [
@@ -593,7 +619,7 @@
   ]
  },
  "bar-luminarias": {
-  "hash": "a6152186c2",
+  "hash": "f6c5a8fe79",
   "width": 960,
   "height": 1280,
   "widths": [
@@ -609,7 +635,7 @@
   ]
  },
  "mural-historia": {
-  "hash": "16cb331135",
+  "hash": "166fad9e4c",
   "width": 960,
   "height": 1280,
   "widths": [
@@ -625,7 +651,7 @@
   ]
  },
  "mesa-tabuleiro": {
-  "hash": "43eb207fd2",
+  "hash": "c14b70ec44",
   "width": 960,
   "height": 1280,
   "widths": [
@@ -641,7 +667,7 @@
   ]
  },
  "acervo-balcao": {
-  "hash": "9f2711d56c",
+  "hash": "93271ba667",
   "width": 960,
   "height": 1280,
   "widths": [
@@ -657,7 +683,7 @@
   ]
  },
  "momento-brinde-estande": {
-  "hash": "6a16611551",
+  "hash": "8be236f01a",
   "width": 1200,
   "height": 1600,
   "widths": [
@@ -674,7 +700,7 @@
   ]
  },
  "momento-selfie-brinde": {
-  "hash": "8bca2473b0",
+  "hash": "821da09308",
   "width": 1200,
   "height": 1600,
   "widths": [
@@ -691,7 +717,7 @@
   ]
  },
  "momento-pescaria-margem": {
-  "hash": "d87d230e70",
+  "hash": "d0aa9a1e92",
   "width": 1200,
   "height": 1600,
   "widths": [
@@ -708,7 +734,7 @@
   ]
  },
  "momento-tucunare": {
-  "hash": "b1f30d534e",
+  "hash": "fb631f40a4",
   "width": 1200,
   "height": 1600,
   "widths": [
@@ -725,7 +751,7 @@
   ]
  },
  "momento-gole": {
-  "hash": "1d8788ebd2",
+  "hash": "28f285f95b",
   "width": 1200,
   "height": 1600,
   "widths": [
@@ -742,7 +768,7 @@
   ]
  },
  "momento-premiacao": {
-  "hash": "1f3bb710de",
+  "hash": "0b426d6ec5",
   "width": 1200,
   "height": 1600,
   "widths": [
@@ -759,13 +785,14 @@
   ]
  },
  "momento-evento-grupo": {
-  "hash": "16cc70247b",
+  "hash": "f41c8d6940",
   "width": 1600,
   "height": 1200,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Grupo reunido para foto em evento",
@@ -776,13 +803,14 @@
   ]
  },
  "momento-certificados": {
-  "hash": "c1874958cb",
+  "hash": "f0bb61dc46",
   "width": 1600,
   "height": 1200,
   "widths": [
    480,
    768,
    1080,
+   1440,
    1600
   ],
   "alt": "Grupo no palco segurando certificados em cerimônia",
@@ -793,7 +821,7 @@
   ]
  },
  "momento-gravacao-alambique": {
-  "hash": "44baab84e1",
+  "hash": "f9fa5744b5",
   "width": 1200,
   "height": 1600,
   "widths": [
@@ -810,7 +838,7 @@
   ]
  },
  "momento-entrevista-alambique": {
-  "hash": "88be4e5970",
+  "hash": "1b196444cf",
   "width": 900,
   "height": 1600,
   "widths": [
@@ -826,7 +854,7 @@
   ]
  },
  "momento-dourado-barco": {
-  "hash": "570592fa22",
+  "hash": "1a1521abdd",
   "width": 900,
   "height": 1600,
   "widths": [
@@ -842,7 +870,7 @@
   ]
  },
  "momento-dourado-rio": {
-  "hash": "a459165f29",
+  "hash": "4d9c12b1dd",
   "width": 1200,
   "height": 1600,
   "widths": [
@@ -859,7 +887,7 @@
   ]
  },
  "momento-pesca-noturna": {
-  "hash": "43d7ace5a8",
+  "hash": "151fed777d",
   "width": 1080,
   "height": 735,
   "widths": [
@@ -875,7 +903,7 @@
   ]
  },
  "momento-pesca-jovem": {
-  "hash": "10a89454d0",
+  "hash": "1d4db36bb3",
   "width": 960,
   "height": 720,
   "widths": [
@@ -891,7 +919,7 @@
   ]
  },
  "momento-pesca-barco": {
-  "hash": "6e96aedd9c",
+  "hash": "86f99b0c26",
   "width": 960,
   "height": 720,
   "widths": [
@@ -907,7 +935,7 @@
   ]
  },
  "momento-garrafa-remedin": {
-  "hash": "c6a2e2a89f",
+  "hash": "d87065de3e",
   "width": 1200,
   "height": 1600,
   "widths": [
@@ -924,7 +952,7 @@
   ]
  },
  "momento-estudio": {
-  "hash": "33a666d4b8",
+  "hash": "db5c0ccbc8",
   "width": 900,
   "height": 1600,
   "widths": [
@@ -940,7 +968,7 @@
   ]
  },
  "momento-pesca-noite": {
-  "hash": "c06a717f91",
+  "hash": "22ec4deb1b",
   "width": 1200,
   "height": 1600,
   "widths": [
@@ -957,7 +985,7 @@
   ]
  },
  "momento-carne-cachaca": {
-  "hash": "d47ea1b918",
+  "hash": "5986b076ed",
   "width": 1200,
   "height": 1600,
   "widths": [
@@ -974,7 +1002,7 @@
   ]
  },
  "momento-selfie-evento": {
-  "hash": "db43fd9f23",
+  "hash": "74be2167f7",
   "width": 1200,
   "height": 1600,
   "widths": [
@@ -991,7 +1019,7 @@
   ]
  },
  "logo-anpaq": {
-  "hash": "69259f983d",
+  "hash": "be69042b3e",
   "width": 792,
   "height": 306,
   "widths": [
@@ -1007,7 +1035,7 @@
   ]
  },
  "logo-lamparina": {
-  "hash": "79829573b6",
+  "hash": "bf0dae6314",
   "width": 799,
   "height": 490,
   "widths": [
@@ -1023,7 +1051,7 @@
   ]
  },
  "logo-esquina-mineira": {
-  "hash": "f59c137982",
+  "hash": "fac56f5a58",
   "width": 1143,
   "height": 777,
   "widths": [
@@ -1040,7 +1068,7 @@
   ]
  },
  "logo-remedin": {
-  "hash": "dd0d8f8973",
+  "hash": "0f6af3f86c",
   "width": 600,
   "height": 460,
   "widths": [

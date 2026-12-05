@@ -23,13 +23,13 @@ ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "scripts" / "photos.json"
 OUT_DIR = ROOT / "public" / "images" / "photos"
 MANIFEST = ROOT / "src" / "data" / "photos.json"
-WIDTHS = (480, 768, 1080, 1600, 2400)
+WIDTHS = (480, 768, 1080, 1440, 1920, 2400)
 # Longest edge of the largest variant: 2400 px covers a full-bleed hero on a
 # 1200 px wide 2x screen; archive phone photos only reach the lightbox.
 LONG_EDGE = {"archive": 1600}
 DEFAULT_LONG_EDGE = 2400
 # Bump when the grading or encoding below changes, so every file is rebuilt.
-PIPELINE_VERSION = "2"
+PIPELINE_VERSION = "3"
 
 # Logos ("logo") keep their pixels and transparency. Gentle, per-lighting adjustments: the shoot is already warm and saturated, the
 # phone photos are flat. Values were tuned by side-by-side review of each group.
@@ -99,7 +99,7 @@ def render(entry: dict, source: Path, digest: str) -> dict:
         if target != width and not is_logo:
             resized = resized.filter(ImageFilter.UnsharpMask(radius=0.6, percent=45, threshold=2))
         stem = f"{entry['id']}-{digest}-{target}"
-        resized.save(OUT_DIR / f"{stem}.avif", quality=56, speed=5)
+        resized.save(OUT_DIR / f"{stem}.avif", quality=50, speed=4)
         resized.save(OUT_DIR / f"{stem}.webp", quality=80, method=6)
     return {
         "hash": digest,

@@ -87,6 +87,7 @@ const mapLink = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/$
 <style>
   .visit {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-l);
     align-items: stretch;
   }
@@ -114,6 +115,7 @@ const mapLink = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/$
     color: var(--copper-ink);
   }
   .visit__list dd {
+    overflow-wrap: anywhere;
     margin-block-start: 0.25rem;
     margin-inline-start: 1.75rem;
     font-size: var(--step-1);
