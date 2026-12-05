@@ -17,7 +17,7 @@ Cabeçalhos enviados: `access_token`, `Content-Type: application/json`, `User-Ag
 
 | Operação            | Endpoint                                                                                                                                                                                      |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Criar cliente       | `POST /customers` (nome, CPF/CNPJ, e-mail, celular, `externalReference` = id interno)                                                                                                         |
+| Criar cliente       | `POST /customers` (nome, CPF/CNPJ, e-mail, celular, `externalReference` = id interno, `notificationDisabled: true`)                                                                           |
 | Criar cobrança      | `POST /payments` (`billingType` PIX, CREDIT_CARD ou BOLETO; `externalReference` = id do pedido; `callback.successUrl` = página do pedido; parcelamento com `installmentCount` + `totalValue`) |
 | Consultar cobrança  | `GET /payments/{id}` (fonte da verdade a cada evento)                                                                                                                                         |
 | Buscar por pedido   | `GET /payments?externalReference=` (após falha incerta)                                                                                                                                       |
@@ -27,6 +27,8 @@ Cabeçalhos enviados: `access_token`, `Content-Type: application/json`, `User-Ag
 | Assinatura do Clube | `POST /subscriptions` (`cycle: MONTHLY`), `GET /subscriptions/{id}/payments`, `DELETE /subscriptions/{id}`                                                                                    |
 
 Cartão é pago na fatura hospedada do Asaas (`invoiceUrl`): o site nunca recebe número, validade ou CVV.
+
+As notificações do Asaas ao cliente ficam desligadas: o cadastro do cliente no Asaas é criado pelo primeiro comprador de um CPF e não pode ser reescrito por formulários seguintes (qualquer pessoa pode digitar um CPF). O site envia as mensagens para o contato informado em cada pedido. Por isso o SMTP é necessário antes de vender.
 
 ## Webhook
 
