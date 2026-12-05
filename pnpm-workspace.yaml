@@ -1,2 +1,9 @@
 allowBuilds:
   esbuild: false
+# Patched transitive versions for advisories reported by `pnpm audit`
+# (build tooling under @astrojs/vercel, drizzle-kit and astro).
+overrides:
+  zod@<4.6.6: ^4.6.7
+  path-to-regexp@>=4.0.0 <6.3.0: ^6.3.0
+  tar@<8.0.2: ^8.0.2
+  esbuild@<=0.24.2: ^0.25.0
