@@ -45,6 +45,8 @@ test("every panel screen loads for an administrator", async ({ page }) => {
   for (const path of [
     "/admin",
     "/admin/pedidos",
+    "/admin/clientes",
+    "/admin/clientes?q=teste",
     "/admin/financeiro",
     "/admin/atividades",
     "/admin/atividades/nova",

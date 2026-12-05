@@ -19,6 +19,7 @@ const path = Astro.url.pathname;
 const NAV: { href: string; label: string; permission: Permission | null }[] = [
   { href: "/admin", label: "Painel", permission: null },
   { href: "/admin/pedidos", label: "Pedidos e inscrições", permission: "orders" },
+  { href: "/admin/clientes", label: "Clientes", permission: "orders" },
   { href: "/admin/financeiro", label: "Financeiro", permission: "finance" },
   { href: "/admin/atividades", label: "Cursos e eventos", permission: "activities" },
   { href: "/admin/mensagens", label: "Mensagens", permission: "messages" },

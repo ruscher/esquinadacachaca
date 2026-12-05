@@ -23,6 +23,7 @@ Endereço: `https://esquinadacachacadf.com.br/admin`
 
 - **Publicar uma notícia:** Pingou Notícia → Nova notícia → título, resumo, texto, imagem de capa (da biblioteca ou nova), categoria, "Publicar em" (vazio = rascunho, data futura = agendada) → Salvar. O site atualiza na hora.
 - **Abrir uma turma ou evento:** Cursos e eventos → Nova atividade → tipo (curso aparece em /cursos; evento e experiência em /agenda), título, resumo, descrição, foto, data, local, vagas, preço, parcelas → situação "Inscrições abertas". "Anunciado" mostra sem vender; "Rascunho" esconde.
+- **Clientes:** lista com busca, quantidade de pedidos, valor confirmado e acesso ao último pedido.
 - **Acompanhar inscrições:** na própria atividade (lista e "Exportar CSV") ou em Pedidos e inscrições (busca por código, nome ou e-mail).
 - **Pedido "Pago sem vaga":** alguém pagou depois que a reserva expirou e as vagas acabaram. Abra o pedido e escolha "Liberar vaga extra e confirmar" ou faça o reembolso.
 - **Reembolsar:** Pedido → Reembolso → valor (total ou parcial), motivo, confirmar. O Asaas devolve pelo mesmo meio.

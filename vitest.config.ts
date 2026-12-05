@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { getViteConfig } from "astro/config";
 import { TEST_DATABASE_URL } from "./tests/support/databases";
 
