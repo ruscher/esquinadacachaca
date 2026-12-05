@@ -1,0 +1,111 @@
+---
+import { asc, eq } from "drizzle-orm";
+import { z } from "zod";
+import Field from "../../../components/admin/Field.astro";
+import MediaPicker from "../../../components/admin/MediaPicker.astro";
+import { db } from "../../../db";
+import { menuCategories, menuItems } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { guard, isUuid, redirectWithFlash } from "../../../lib/admin";
+import { audit } from "../../../lib/audit";
+import { purgePublicPages } from "../../../lib/cache";
+import { centsToInput, parseMoney } from "../../../lib/format";
+import { parseForm } from "../../../lib/forms";
+import { mediaLibrary, pickedMedia, UploadError } from "../../../lib/media";
+
+const user = guard(Astro, "content");
+if (user instanceof Response) return user;
+const isNew = Astro.params.id === "novo";
+const existing = isUuid(Astro.params.id) ? await db.query.menuItems.findFirst({ where: eq(menuItems.id, Astro.params.id) }) : null;
+if (!isNew && !existing) return Astro.rewrite("/404");
+const categories = await db.select().from(menuCategories).orderBy(asc(menuCategories.sortOrder));
+if (categories.length === 0) return Astro.redirect("/admin/cardapio", 303);
+
+const schema = z.object({
+  categoryId: z.uuid("Escolha a categoria."),
+  name: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(500).default(""),
+  pairing: z.string().trim().max(200).default(""),
+  price: z.string().trim().default(""),
+  sortOrder: z.coerce.number().int().min(0).max(999),
+  available: z.literal("on").optional(),
+});
+
+let values: Record<string, string> = existing
+  ? {
+      categoryId: existing.categoryId,
+      name: existing.name,
+      description: existing.description ?? "",
+      pairing: existing.pairing ?? "",
+      price: centsToInput(existing.priceCents),
+      sortOrder: String(existing.sortOrder),
+      available: existing.available ? "on" : "",
+    }
+  : { categoryId: Astro.url.searchParams.get("categoria") ?? categories[0]?.id ?? "", sortOrder: "0", available: "on" };
+let errors: Record<string, string> = {};
+let photoId = existing?.photoId ?? null;
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  if (form.get("intent") === "delete" && existing && form.get("confirm") === "on") {
+    await db.delete(menuItems).where(eq(menuItems.id, existing.id));
+    await audit(Astro, "menu.item.delete", "menu_item", existing.id, { name: existing.name });
+    await purgePublicPages(Astro);
+    return redirectWithFlash("/admin/cardapio", "removido");
+  }
+  const result = parseForm(form, schema);
+  values = result.values;
+  try {
+    photoId = await pickedMedia(form, "photoId", user.id, "gastronomia");
+  } catch (error) {
+    if (!(error instanceof UploadError)) throw error;
+    errors.photoId = error.message;
+  }
+  const priceCents = result.ok && result.data.price ? parseMoney(result.data.price) : null;
+  if (result.ok && result.data.price && priceCents === null) errors.price = "Use o formato 49,90.";
+  if (result.ok && !errors.photoId && !errors.price) {
+    const { price: _price, available, description, pairing, ...rest } = result.data;
+    const row = { ...rest, description: description || null, pairing: pairing || null, priceCents, available: Boolean(available), photoId };
+    if (existing) {
+      await db.update(menuItems).set(row).where(eq(menuItems.id, existing.id));
+      await audit(Astro, "menu.item.update", "menu_item", existing.id);
+    } else {
+      const [created] = await db.insert(menuItems).values(row).returning({ id: menuItems.id });
+      await audit(Astro, "menu.item.create", "menu_item", created?.id ?? null);
+    }
+    await purgePublicPages(Astro);
+    return redirectWithFlash("/admin/cardapio", existing ? "salvo" : "criado");
+  }
+  if (!result.ok) errors = { ...result.errors, ...errors };
+  Astro.response.status = 422;
+}
+const library = await mediaLibrary();
+---
+
+<Admin title={isNew ? "Novo item do cardápio" : `Cardápio: ${existing?.name}`}>
+  <p><a href="/admin/cardapio">← Voltar ao cardápio</a></p>
+  <form method="post" enctype="multipart/form-data" class="form-grid panel">
+    <div class="form-grid form-grid--2">
+      <Field label="Nome" name="name" value={values.name} error={errors.name} required />
+      <Field label="Categoria" name="categoryId" type="select" value={values.categoryId} error={errors.categoryId} required options={categories.map((category) => ({ value: category.id, label: category.name }))} />
+    </div>
+    <Field label="Descrição" name="description" type="textarea" rows={3} value={values.description} maxlength={500} />
+    <Field label="Harmoniza com" name="pairing" value={values.pairing} maxlength={200} hint="Ex.: cachaça envelhecida em amburana." />
+    <div class="form-grid form-grid--2">
+      <Field label="Preço (R$)" name="price" value={values.price} error={errors.price} placeholder="49,90" hint="Deixe vazio para não exibir preço." />
+      <Field label="Ordem" name="sortOrder" type="number" value={values.sortOrder} required />
+    </div>
+    <MediaPicker label="Fotografia" name="photoId" value={photoId} library={library} error={errors.photoId} />
+    <Field label="Disponível" name="available" type="checkbox" value={values.available === "on"} />
+    <div class="form-actions"><button class="button" type="submit">Salvar</button></div>
+  </form>
+  {
+    existing && (
+      <form method="post" class="panel">
+        <input type="hidden" name="intent" value="delete" />
+        <label class="check"><input type="checkbox" name="confirm" required /><span>Confirmo a exclusão deste item.</span></label>
+        <div class="form-actions"><button class="button button--danger button--small" type="submit">Excluir</button></div>
+      </form>
+    )
+  }
+</Admin>

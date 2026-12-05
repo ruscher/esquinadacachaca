@@ -1,0 +1,113 @@
+---
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import Field from "../../../components/admin/Field.astro";
+import MediaPicker from "../../../components/admin/MediaPicker.astro";
+import { db } from "../../../db";
+import { partners } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { guard, isUuid, redirectWithFlash } from "../../../lib/admin";
+import { audit } from "../../../lib/audit";
+import { purgePublicPages } from "../../../lib/cache";
+import { parseForm } from "../../../lib/forms";
+import { mediaLibrary, pickedMedia, UploadError } from "../../../lib/media";
+
+const user = guard(Astro, "content");
+if (user instanceof Response) return user;
+const isNew = Astro.params.id === "novo";
+const existing = isUuid(Astro.params.id) ? await db.query.partners.findFirst({ where: eq(partners.id, Astro.params.id) }) : null;
+if (!isNew && !existing) return Astro.rewrite("/404");
+
+const schema = z.object({
+  name: z.string().trim().min(2).max(120),
+  tier: z.enum(["extra_premium", "premium", "prata"]),
+  description: z.string().trim().min(5).max(300),
+  url: z.union([z.url({ protocol: /^https$/, error: "Use um endereço https://." }), z.literal("")]),
+  sortOrder: z.coerce.number().int().min(0).max(999),
+  published: z.literal("on").optional(),
+});
+
+let values: Record<string, string> = existing
+  ? {
+      name: existing.name,
+      tier: existing.tier,
+      description: existing.description,
+      url: existing.url ?? "",
+      sortOrder: String(existing.sortOrder),
+      published: existing.published ? "on" : "",
+    }
+  : { tier: "premium", sortOrder: "0", published: "on" };
+let errors: Record<string, string> = {};
+let logoId = existing?.logoId ?? null;
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  if (form.get("intent") === "delete" && existing && form.get("confirm") === "on") {
+    await db.delete(partners).where(eq(partners.id, existing.id));
+    await audit(Astro, "partner.delete", "partner", existing.id, { name: existing.name });
+    await purgePublicPages(Astro);
+    return redirectWithFlash("/admin/parceiros", "removido");
+  }
+  const result = parseForm(form, schema);
+  values = result.values;
+  try {
+    logoId = await pickedMedia(form, "logoId", user.id, "parceiros");
+  } catch (error) {
+    if (!(error instanceof UploadError)) throw error;
+    errors.logoId = error.message;
+  }
+  if (result.ok && !errors.logoId) {
+    const row = { ...result.data, url: result.data.url || null, published: Boolean(result.data.published), logoId };
+    if (existing) {
+      await db.update(partners).set(row).where(eq(partners.id, existing.id));
+      await audit(Astro, "partner.update", "partner", existing.id);
+    } else {
+      const [created] = await db.insert(partners).values(row).returning({ id: partners.id });
+      await audit(Astro, "partner.create", "partner", created?.id ?? null);
+    }
+    await purgePublicPages(Astro);
+    return redirectWithFlash("/admin/parceiros", existing ? "salvo" : "criado");
+  }
+  if (!result.ok) errors = { ...result.errors, ...errors };
+  Astro.response.status = 422;
+}
+const library = await mediaLibrary();
+---
+
+<Admin title={isNew ? "Novo parceiro" : `Parceiro: ${existing?.name}`}>
+  <p><a href="/admin/parceiros">← Voltar</a></p>
+  <form method="post" enctype="multipart/form-data" class="form-grid panel">
+    <div class="form-grid form-grid--2">
+      <Field label="Nome" name="name" value={values.name} error={errors.name} required />
+      <Field
+        label="Categoria"
+        name="tier"
+        type="select"
+        value={values.tier}
+        required
+        options={[
+          { value: "extra_premium", label: "Extra Premium" },
+          { value: "premium", label: "Premium" },
+          { value: "prata", label: "Prata" },
+        ]}
+      />
+    </div>
+    <Field label="Descrição" name="description" type="textarea" rows={3} value={values.description} error={errors.description} required maxlength={300} />
+    <MediaPicker label="Logotipo" name="logoId" value={logoId} library={library} error={errors.logoId} />
+    <div class="form-grid form-grid--2">
+      <Field label="Site" name="url" type="url" value={values.url} error={errors.url} placeholder="https://" />
+      <Field label="Ordem" name="sortOrder" type="number" value={values.sortOrder} error={errors.sortOrder} required />
+    </div>
+    <Field label="Visível no site" name="published" type="checkbox" value={values.published === "on"} />
+    <div class="form-actions"><button class="button" type="submit">Salvar</button></div>
+  </form>
+  {
+    existing && (
+      <form method="post" class="panel">
+        <input type="hidden" name="intent" value="delete" />
+        <label class="check"><input type="checkbox" name="confirm" required /><span>Confirmo a remoção definitiva deste parceiro.</span></label>
+        <div class="form-actions"><button class="button button--danger button--small" type="submit">Remover</button></div>
+      </form>
+    )
+  }
+</Admin>

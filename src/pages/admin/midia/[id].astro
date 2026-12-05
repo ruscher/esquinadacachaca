@@ -1,0 +1,129 @@
+---
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import Field from "../../../components/admin/Field.astro";
+import Picture from "../../../components/Picture.astro";
+import { db } from "../../../db";
+import { media } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { flashFrom, guard, isUuid, redirectWithFlash } from "../../../lib/admin";
+import { audit } from "../../../lib/audit";
+import { purgePublicPages } from "../../../lib/cache";
+import { parseForm } from "../../../lib/forms";
+import { deleteUpload, PICTURE_COLUMNS, replacePicture, UploadError } from "../../../lib/media";
+
+const user = guard(Astro, "content");
+if (user instanceof Response) return user;
+const load = async () =>
+  isUuid(Astro.params.id)
+    ? (
+        await db
+          .select({ ...PICTURE_COLUMNS, source: media.source, category: media.category })
+          .from(media)
+          .where(eq(media.id, Astro.params.id))
+      )[0]
+    : undefined;
+const picture = await load();
+if (!picture) return Astro.rewrite("/404");
+
+const schema = z.object({
+  alt: z.string().trim().min(3, "Descreva a imagem.").max(200),
+  category: z.string().trim().min(2).max(40),
+  focalX: z.coerce.number().int().min(0).max(100),
+  focalY: z.coerce.number().int().min(0).max(100),
+});
+let values: Record<string, string> = { alt: picture.alt, category: picture.category, focalX: String(picture.focalX), focalY: String(picture.focalY) };
+let errors: Record<string, string> = {};
+let notice: string | null = null;
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const intent = String(form.get("intent") ?? "save");
+  if (intent === "delete" && form.get("confirm") === "on") {
+    const outcome = await deleteUpload(picture.id);
+    if (outcome === "deleted") {
+      await audit(Astro, "media.delete", "media", picture.id);
+      return redirectWithFlash("/admin/midia", "removido");
+    }
+    notice =
+      outcome === "in-use"
+        ? "Esta imagem está em uso no site. Troque-a nos conteúdos antes de excluir."
+        : "Fotografias do ensaio original não podem ser excluídas; você pode substituí-las.";
+  } else if (intent === "replace") {
+    const file = form.get("file");
+    try {
+      if (!(file instanceof File)) throw new UploadError("Selecione uma imagem.");
+      await replacePicture(picture.id, file);
+      await audit(Astro, "media.replace", "media", picture.id);
+      await purgePublicPages(Astro);
+      return redirectWithFlash(`/admin/midia/${picture.id}`, "salvo");
+    } catch (error) {
+      if (!(error instanceof UploadError)) throw error;
+      notice = error.message;
+    }
+  } else {
+    const result = parseForm(form, schema);
+    values = result.values;
+    if (result.ok) {
+      await db.update(media).set(result.data).where(eq(media.id, picture.id));
+      await audit(Astro, "media.update", "media", picture.id);
+      await purgePublicPages(Astro);
+      return redirectWithFlash(`/admin/midia/${picture.id}`, "salvo");
+    }
+    errors = result.errors;
+  }
+  Astro.response.status = 422;
+}
+---
+
+<Admin title="Fotografia" flash={notice ? { kind: "error", text: notice } : flashFrom(Astro.url)}>
+  <p><a href="/admin/midia">← Voltar à biblioteca</a></p>
+  <div class="media-edit">
+    <Picture picture={picture} sizes="480px" class="media-edit__preview" />
+    <form method="post" class="form-grid panel">
+      <Field label="Descrição (texto alternativo)" name="alt" type="textarea" rows={3} value={values.alt} error={errors.alt} required maxlength={200} hint="Descreva o que a foto mostra para quem usa leitor de tela." />
+      <Field label="Categoria" name="category" value={values.category} error={errors.category} required />
+      <div class="form-grid form-grid--2">
+        <Field label="Ponto focal horizontal (%)" name="focalX" type="number" value={values.focalX} error={errors.focalX} required hint="0 = esquerda, 100 = direita." />
+        <Field label="Ponto focal vertical (%)" name="focalY" type="number" value={values.focalY} error={errors.focalY} required hint="0 = topo, 100 = base." />
+      </div>
+      <p class="muted-small">{picture.width} × {picture.height} px · {picture.variants.length} tamanhos · origem: {picture.source === "pipeline" ? "ensaio tratado" : "envio pelo painel"}</p>
+      <div class="form-actions"><button class="button button--small" type="submit">Salvar</button></div>
+    </form>
+  </div>
+  <form method="post" enctype="multipart/form-data" class="panel form-grid">
+    <input type="hidden" name="intent" value="replace" />
+    <div class="field">
+      <label for="file">Substituir o arquivo</label>
+      <input id="file" name="file" type="file" accept="image/jpeg,image/png,image/webp,image/avif" required />
+      <p class="field-hint">Todas as páginas que usam esta imagem passam a mostrar a nova.</p>
+    </div>
+    <div class="form-actions"><button class="button button--ghost button--small" type="submit">Substituir</button></div>
+  </form>
+  {
+    picture.source === "upload" && (
+      <form method="post" class="panel">
+        <input type="hidden" name="intent" value="delete" />
+        <label class="check"><input type="checkbox" name="confirm" required /><span>Confirmo a exclusão desta imagem.</span></label>
+        <div class="form-actions"><button class="button button--danger button--small" type="submit">Excluir</button></div>
+      </form>
+    )
+  }
+</Admin>
+
+<style>
+  .media-edit {
+    display: grid;
+    gap: var(--space-m);
+  }
+  @media (min-width: 900px) {
+    .media-edit {
+      grid-template-columns: 22rem 1fr;
+      align-items: start;
+    }
+  }
+  .media-edit :global(.media-edit__preview) {
+    border-radius: var(--radius-m);
+    overflow: hidden;
+  }
+</style>

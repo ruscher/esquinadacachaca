@@ -1,0 +1,61 @@
+---
+import { desc, sql } from "drizzle-orm";
+import { db } from "../../../db";
+import { activities } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { flashFrom, guard } from "../../../lib/admin";
+import { formatMoney, formatShortDateTime } from "../../../lib/format";
+
+const user = guard(Astro, "activities");
+if (user instanceof Response) return user;
+const rows = await db
+  .select({
+    activity: activities,
+    confirmed: sql<number>`(select count(*)::int from orders o where o.activity_id = ${activities.id} and o.status = 'confirmed')`,
+    pending: sql<number>`(select count(*)::int from orders o where o.activity_id = ${activities.id} and o.status = 'pending' and o.hold_expires_at > now())`,
+  })
+  .from(activities)
+  .orderBy(desc(activities.startsAt));
+const TYPE = { course: "Curso", event: "Evento", experience: "Experiência" } as const;
+const STATUS = {
+  draft: ["Rascunho", ""],
+  announced: ["Anunciado", "wait"],
+  open: ["Inscrições abertas", "ok"],
+  closed: ["Encerrado", ""],
+  cancelled: ["Cancelado", "stop"],
+} as const;
+---
+
+<Admin title="Cursos, eventos e experiências" flash={flashFrom(Astro.url)}>
+  <div class="toolbar">
+    <p class="muted-small">Rascunhos não aparecem no site. "Anunciado" mostra a atividade sem inscrição; "Inscrições abertas" exige preço.</p>
+    <a class="button button--small" href="/admin/atividades/nova">Nova atividade</a>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Atividade</th><th>Tipo</th><th>Data</th><th class="num">Preço</th><th class="num">Inscritos</th><th>Situação</th></tr></thead>
+      <tbody>
+        {
+          rows.length === 0 ? (
+            <tr><td colspan="6">Nenhuma atividade cadastrada.</td></tr>
+          ) : (
+            rows.map(({ activity, confirmed, pending }) => (
+              <tr>
+                <td><a href={`/admin/atividades/${activity.id}`}>{activity.title}</a></td>
+                <td>{TYPE[activity.type]}</td>
+                <td>{activity.startsAt ? formatShortDateTime(activity.startsAt) : "A definir"}</td>
+                <td class="num">{activity.priceCents ? formatMoney(activity.priceCents) : "—"}</td>
+                <td class="num">
+                  {confirmed}
+                  {activity.capacity ? ` / ${activity.capacity}` : ""}
+                  {pending > 0 && <span class="muted-small"> (+{pending} reservando)</span>}
+                </td>
+                <td><span class={`badge badge--${STATUS[activity.status][1]}`}>{STATUS[activity.status][0]}</span></td>
+              </tr>
+            ))
+          )
+        }
+      </tbody>
+    </table>
+  </div>
+</Admin>

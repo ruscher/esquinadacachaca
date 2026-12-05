@@ -1,0 +1,98 @@
+---
+import { asc } from "drizzle-orm";
+import { z } from "zod";
+import Field from "../../../components/admin/Field.astro";
+import { db } from "../../../db";
+import { users } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { flashFrom, guard, isUniqueViolation } from "../../../lib/admin";
+import { audit } from "../../../lib/audit";
+import { normalizeEmail, ROLE_LABELS } from "../../../lib/auth";
+import { hashPassword, randomToken } from "../../../lib/crypto";
+import { formatShortDateTime } from "../../../lib/format";
+import { parseForm } from "../../../lib/forms";
+
+const user = guard(Astro, "users");
+if (user instanceof Response) return user;
+
+const schema = z.object({
+  name: z.string().trim().min(3).max(120),
+  email: z.email("E-mail inválido.").max(254),
+  role: z.enum(["admin", "editor", "operacional", "financeiro"]),
+});
+
+let errors: Record<string, string> = {};
+let values: Record<string, string> = { role: "editor" };
+let created: { email: string; password: string } | null = null;
+if (Astro.request.method === "POST") {
+  const result = parseForm(await Astro.request.formData(), schema);
+  values = result.values;
+  if (result.ok) {
+    // A one-time password shown once; the person changes it at first sign-in.
+    const password = randomToken(15);
+    try {
+      const [row] = await db
+        .insert(users)
+        .values({ name: result.data.name, email: normalizeEmail(result.data.email), role: result.data.role, passwordHash: await hashPassword(password) })
+        .returning({ id: users.id, email: users.email });
+      await audit(Astro, "user.create", "user", row?.id ?? null, { role: result.data.role });
+      created = { email: row?.email ?? "", password };
+      values = { role: "editor" };
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      errors.email = "Já existe um usuário com este e-mail.";
+    }
+  } else {
+    errors = result.errors;
+  }
+}
+const rows = await db.select().from(users).orderBy(asc(users.name));
+---
+
+<Admin title="Usuários" flash={flashFrom(Astro.url)}>
+  {
+    created && (
+      <div class="notice" role="status">
+        Usuário criado. Senha provisória de <strong>{created.email}</strong>: <code>{created.password}</code>
+        <br />Envie por um canal seguro; ela não será mostrada de novo. Peça para trocar a senha no primeiro acesso.
+      </div>
+    )
+  }
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>2 etapas</th><th>Situação</th><th>Último acesso</th></tr></thead>
+      <tbody>
+        {
+          rows.map((row) => (
+            <tr>
+              <td><a href={`/admin/usuarios/${row.id}`}>{row.name}</a></td>
+              <td>{row.email}</td>
+              <td>{ROLE_LABELS[row.role]}</td>
+              <td>{row.totpEnabledAt ? <span class="badge badge--ok">Ativa</span> : <span class="badge badge--wait">Não</span>}</td>
+              <td>{row.active ? <span class="badge badge--ok">Ativo</span> : <span class="badge">Desativado</span>}</td>
+              <td>{row.lastLoginAt ? formatShortDateTime(row.lastLoginAt) : "—"}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <form method="post" class="panel form-grid">
+    <h2>Novo usuário</h2>
+    <div class="form-grid form-grid--2">
+      <Field label="Nome" name="name" value={values.name} error={errors.name} required />
+      <Field label="E-mail" name="email" type="email" value={values.email} error={errors.email} required />
+      <Field
+        label="Papel"
+        name="role"
+        type="select"
+        value={values.role}
+        required
+        options={Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }))}
+        hint="Administração: tudo. Editor: conteúdo e agenda. Operacional: agenda, inscrições e mensagens. Financeiro: pedidos, pagamentos e reembolsos."
+      />
+    </div>
+    <div class="form-actions"><button class="button button--small" type="submit">Criar usuário</button></div>
+  </form>
+</Admin>

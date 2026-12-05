@@ -1,0 +1,158 @@
+---
+import { ASAAS_WEBHOOK_TOKEN, BLOB_READ_WRITE_TOKEN, CRON_SECRET } from "astro:env/server";
+import { and, count, desc, eq, gte, inArray, isNull, sql, sum } from "drizzle-orm";
+import OrderStatus from "../../components/admin/OrderStatus.astro";
+import { db } from "../../db";
+import { activities, auditLogs, contactMessages, customers, orders, pages, paymentEvents, payments, posts, users } from "../../db/schema";
+import Admin from "../../layouts/Admin.astro";
+import { flashFrom, guard } from "../../lib/admin";
+import { asaasConfigured } from "../../lib/asaas";
+import { can } from "../../lib/auth";
+import { brasiliaDate, formatMoney, formatShortDateTime } from "../../lib/format";
+import { mailConfigured } from "../../lib/mail";
+
+const user = guard(Astro, null);
+if (user instanceof Response) return user;
+
+const monthStart = new Date(`${brasiliaDate().slice(0, 7)}-01T00:00:00-03:00`);
+
+const [[pending], [confirmedMonth], [conflicts], [received], [unread], [openActivities], [publishedPosts], [failingEvents], [legalPending]] = await Promise.all(
+  [
+    db.select({ value: count() }).from(orders).where(eq(orders.status, "pending")),
+    db
+      .select({ value: count() })
+      .from(orders)
+      .where(and(eq(orders.status, "confirmed"), gte(orders.confirmedAt, monthStart))),
+    db.select({ value: count() }).from(orders).where(eq(orders.status, "conflict")),
+    db
+      .select({ value: sum(sql`${payments.valueCents} - ${payments.refundedCents}`).mapWith(Number) })
+      .from(payments)
+      .where(and(inArray(payments.status, ["CONFIRMED", "RECEIVED", "RECEIVED_IN_CASH"]), gte(payments.paidAt, monthStart))),
+    db.select({ value: count() }).from(contactMessages).where(isNull(contactMessages.handledAt)),
+    db.select({ value: count() }).from(activities).where(eq(activities.status, "open")),
+    db.select({ value: count() }).from(posts).where(sql`${posts.publishedAt} is not null and ${posts.publishedAt} <= now()`),
+    db
+      .select({ value: count() })
+      .from(paymentEvents)
+      .where(and(isNull(paymentEvents.processedAt), gte(paymentEvents.attempts, 3))),
+    db.select({ value: count() }).from(pages).where(eq(pages.requiresApproval, true)),
+  ],
+);
+
+const recentOrders = can(user.role, "orders")
+  ? await db
+      .select({ order: orders, customer: customers.name })
+      .from(orders)
+      .innerJoin(customers, eq(customers.id, orders.customerId))
+      .orderBy(desc(orders.createdAt))
+      .limit(8)
+  : [];
+const recentActions = can(user.role, "audit")
+  ? await db
+      .select({ log: auditLogs, name: users.name })
+      .from(auditLogs)
+      .leftJoin(users, eq(users.id, auditLogs.userId))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(8)
+  : [];
+
+const alerts = [
+  !asaasConfigured() && "Pagamentos online desativados: falta a chave da API do Asaas (ASAAS_API_KEY). As páginas oferecem inscrição pelo WhatsApp.",
+  asaasConfigured() && !ASAAS_WEBHOOK_TOKEN && "Falta o token do webhook do Asaas (ASAAS_WEBHOOK_TOKEN): confirmações automáticas não chegarão.",
+  !CRON_SECRET && "Falta CRON_SECRET: a conciliação automática de pagamentos não roda.",
+  !mailConfigured() && "E-mail não configurado (SMTP): confirmações e notificações não serão enviadas.",
+  import.meta.env.PROD && !BLOB_READ_WRITE_TOKEN && "Envio de fotografias desativado: falta o armazenamento (BLOB_READ_WRITE_TOKEN).",
+  (conflicts?.value ?? 0) > 0 && `${conflicts?.value} pedido(s) pagos sem vaga aguardam decisão (reembolso ou nova vaga).`,
+  (failingEvents?.value ?? 0) > 0 && `${failingEvents?.value} notificação(ões) do Asaas com falha de processamento.`,
+  (legalPending?.value ?? 0) > 0 && `${legalPending?.value} página(s) jurídica(s) aguardando aprovação da responsável pelo estabelecimento.`,
+].filter((alert): alert is string => Boolean(alert));
+---
+
+<Admin title={`Olá, ${user.name.split(" ")[0]}`} flash={flashFrom(Astro.url)}>
+  {
+    alerts.length > 0 && (
+      <section class="panel">
+        <h2>Atenção</h2>
+        <ul class="alerts">
+          {alerts.map((alert) => (
+            <li>{alert}</li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+
+  <section class="stats" aria-label="Resumo">
+    <div class="stat"><strong>{pending?.value ?? 0}</strong><span>pedidos aguardando pagamento</span></div>
+    <div class="stat"><strong>{confirmedMonth?.value ?? 0}</strong><span>confirmados neste mês</span></div>
+    {can(user.role, "finance") && <div class="stat"><strong>{formatMoney(received?.value ?? 0)}</strong><span>recebido neste mês</span></div>}
+    <div class="stat"><strong>{unread?.value ?? 0}</strong><span>mensagens não atendidas</span></div>
+    <div class="stat"><strong>{openActivities?.value ?? 0}</strong><span>atividades com inscrição aberta</span></div>
+    <div class="stat"><strong>{publishedPosts?.value ?? 0}</strong><span>notícias publicadas</span></div>
+  </section>
+
+  {
+    recentOrders.length > 0 && (
+      <section class="panel">
+        <div class="toolbar">
+          <h2>Pedidos recentes</h2>
+          <a href="/admin/pedidos">Ver todos</a>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th>Pedido</th><th>Cliente</th><th>Item</th><th class="num">Valor</th><th>Situação</th><th>Data</th></tr>
+            </thead>
+            <tbody>
+              {recentOrders.map(({ order, customer }) => (
+                <tr>
+                  <td><a href={`/admin/pedidos/${order.id}`}>{order.code}</a></td>
+                  <td>{customer}</td>
+                  <td>{order.description}</td>
+                  <td class="num">{formatMoney(order.amountCents)}</td>
+                  <td><OrderStatus status={order.status} /></td>
+                  <td>{formatShortDateTime(order.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    )
+  }
+
+  {
+    recentActions.length > 0 && (
+      <section class="panel">
+        <div class="toolbar">
+          <h2>Atividade administrativa</h2>
+          <a href="/admin/auditoria">Ver registro</a>
+        </div>
+        <ul class="log">
+          {recentActions.map(({ log, name }) => (
+            <li>
+              <span class="muted-small">{formatShortDateTime(log.createdAt)}</span> {name ?? "Sistema"}: {log.action} ({log.entity})
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+</Admin>
+
+<style>
+  .alerts {
+    display: grid;
+    gap: 0.4rem;
+    padding-inline-start: 1.2rem;
+  }
+  .alerts li::marker {
+    color: var(--copper);
+  }
+  .log {
+    display: grid;
+    gap: 0.35rem;
+    padding: 0;
+    list-style: none;
+  }
+</style>

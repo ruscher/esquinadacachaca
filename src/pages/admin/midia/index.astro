@@ -1,0 +1,99 @@
+---
+import Admin from "../../../layouts/Admin.astro";
+import { flashFrom, guard, redirectWithFlash } from "../../../lib/admin";
+import { audit } from "../../../lib/audit";
+import { ingestUpload, mediaLibrary, UploadError } from "../../../lib/media";
+
+const user = guard(Astro, "content");
+if (user instanceof Response) return user;
+
+let error: string | null = null;
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const file = form.get("file");
+  const alt = String(form.get("alt") ?? "")
+    .trim()
+    .slice(0, 200);
+  const category =
+    String(form.get("category") ?? "geral")
+      .trim()
+      .slice(0, 40) || "geral";
+  try {
+    if (!(file instanceof File)) throw new UploadError("Selecione uma imagem.");
+    if (alt.length < 3) throw new UploadError("Descreva a imagem (texto alternativo).");
+    const picture = await ingestUpload(file, alt, category, user.id);
+    await audit(Astro, "media.upload", "media", picture.id, { category });
+    return redirectWithFlash(`/admin/midia/${picture.id}`, "criado");
+  } catch (caught) {
+    if (!(caught instanceof UploadError)) throw caught;
+    error = caught.message;
+    Astro.response.status = 422;
+  }
+}
+const library = await mediaLibrary();
+const thumb = (variants: { width: number; webp: string }[]) => [...variants].sort((a, b) => a.width - b.width)[0]?.webp ?? "";
+---
+
+<Admin title="Fotografias" flash={error ? { kind: "error", text: error } : flashFrom(Astro.url)}>
+  <form method="post" enctype="multipart/form-data" class="panel form-grid form-grid--2">
+    <div class="field">
+      <label for="file">Nova fotografia</label>
+      <input id="file" name="file" type="file" accept="image/jpeg,image/png,image/webp,image/avif" required />
+      <p class="field-hint">JPEG, PNG, WebP ou AVIF, até 15 MB. O site gera versões otimizadas e remove os metadados (como localização).</p>
+    </div>
+    <div class="field">
+      <label for="alt">Descrição (texto alternativo)</label>
+      <input id="alt" name="alt" required maxlength="200" placeholder="Ex.: Prato de feijão tropeiro com dose de cachaça" />
+    </div>
+    <div class="field">
+      <label for="category">Categoria</label>
+      <input id="category" name="category" maxlength="40" value="geral" list="categories" />
+      <datalist id="categories">
+        {["ambiente", "bebidas", "gastronomia", "barris", "pessoas", "eventos", "detalhes", "momentos", "parceiros"].map((item) => <option value={item} />)}
+      </datalist>
+    </div>
+    <div class="form-actions"><button class="button button--small" type="submit">Enviar</button></div>
+  </form>
+
+  <ul class="library">
+    {
+      library.map((picture) => (
+        <li>
+          <a href={`/admin/midia/${picture.id}`}>
+            <img src={thumb(picture.variants)} alt={picture.alt} loading="lazy" width="200" height="150" />
+            <span>{picture.alt}</span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</Admin>
+
+<style>
+  .library {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: var(--space-s);
+    padding: 0;
+    list-style: none;
+  }
+  .library a {
+    display: grid;
+    gap: 0.35rem;
+    font-size: var(--step--1);
+    text-decoration: none;
+    color: var(--ink);
+  }
+  .library img {
+    inline-size: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: var(--radius-s);
+  }
+  .library span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+</style>

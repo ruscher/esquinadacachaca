@@ -1,0 +1,84 @@
+---
+import { eq } from "drizzle-orm";
+import Field from "../../../components/admin/Field.astro";
+import { db } from "../../../db";
+import { users } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { flashFrom, guard, isUuid, redirectWithFlash } from "../../../lib/admin";
+import { audit } from "../../../lib/audit";
+import { ROLE_LABELS, revokeUserSessions } from "../../../lib/auth";
+import { hashPassword, randomToken } from "../../../lib/crypto";
+
+const current = guard(Astro, "users");
+if (current instanceof Response) return current;
+const target = isUuid(Astro.params.id) ? await db.query.users.findFirst({ where: eq(users.id, Astro.params.id) }) : null;
+if (!target) return Astro.rewrite("/404");
+const isSelf = target.id === current.id;
+
+let error: string | null = null;
+let newPassword: string | null = null;
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const intent = String(form.get("intent") ?? "");
+  if (intent === "update") {
+    const role = String(form.get("role") ?? "");
+    const active = form.get("active") === "on";
+    if (!(role in ROLE_LABELS)) error = "Papel inválido.";
+    else if (isSelf && (role !== "admin" || !active)) error = "Você não pode remover o próprio acesso de administração.";
+    else {
+      await db
+        .update(users)
+        .set({ role: role as typeof target.role, active })
+        .where(eq(users.id, target.id));
+      if (!active || role !== target.role) await revokeUserSessions(target.id);
+      await audit(Astro, "user.update", "user", target.id, { roleFrom: target.role, roleTo: role, active });
+      return redirectWithFlash(`/admin/usuarios/${target.id}`, "salvo");
+    }
+  } else if (intent === "reset-password" && !isSelf) {
+    newPassword = randomToken(15);
+    await db
+      .update(users)
+      .set({ passwordHash: await hashPassword(newPassword) })
+      .where(eq(users.id, target.id));
+    await revokeUserSessions(target.id);
+    await audit(Astro, "user.reset_password", "user", target.id);
+  } else if (intent === "reset-2fa" && !isSelf && form.get("confirm") === "on") {
+    await db.update(users).set({ totpEnabledAt: null, totpSecret: null, totpLastStep: null }).where(eq(users.id, target.id));
+    await revokeUserSessions(target.id);
+    await audit(Astro, "user.reset_2fa", "user", target.id);
+    return redirectWithFlash(`/admin/usuarios/${target.id}`, "salvo");
+  } else if (intent === "revoke") {
+    await revokeUserSessions(target.id, isSelf ? Astro.locals.session?.id : undefined);
+    await audit(Astro, "user.revoke_sessions", "user", target.id);
+    return redirectWithFlash(`/admin/usuarios/${target.id}`, "revogado");
+  }
+}
+---
+
+<Admin title={target.name} flash={error ? { kind: "error", text: error } : flashFrom(Astro.url)}>
+  <p><a href="/admin/usuarios">← Voltar aos usuários</a></p>
+  {newPassword && <p class="notice" role="status">Nova senha provisória: <code>{newPassword}</code>. Envie por um canal seguro; ela não será mostrada de novo.</p>}
+  <form method="post" class="panel form-grid">
+    <input type="hidden" name="intent" value="update" />
+    <p class="muted-small">{target.email}</p>
+    <Field label="Papel" name="role" type="select" value={target.role} required options={Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }))} />
+    <Field label="Acesso ativo" name="active" type="checkbox" value={target.active} hint="Desativar encerra as sessões e bloqueia o login." />
+    <div class="form-actions"><button class="button button--small" type="submit">Salvar</button></div>
+  </form>
+  <section class="panel">
+    <h2>Segurança</h2>
+    <div class="form-actions">
+      <form method="post"><input type="hidden" name="intent" value="revoke" /><button class="button button--ghost button--small" type="submit">Encerrar sessões</button></form>
+      {!isSelf && <form method="post"><input type="hidden" name="intent" value="reset-password" /><button class="button button--ghost button--small" type="submit">Gerar nova senha provisória</button></form>}
+    </div>
+    {
+      !isSelf && target.totpEnabledAt && (
+        <form method="post" class="form-actions">
+          <input type="hidden" name="intent" value="reset-2fa" />
+          <label class="check"><input type="checkbox" name="confirm" required /><span>Redefinir a verificação em duas etapas (celular perdido). O usuário fará um novo cadastro no próximo acesso.</span></label>
+          <button class="button button--ghost button--small" type="submit">Redefinir 2 etapas</button>
+        </form>
+      )
+    }
+  </section>
+</Admin>

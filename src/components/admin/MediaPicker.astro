@@ -1,0 +1,120 @@
+---
+import type { Picture } from "../../lib/media";
+
+interface Props {
+  label: string;
+  name: string;
+  value: string | null | undefined;
+  library: Picture[];
+  required?: boolean;
+  error?: string | undefined;
+}
+
+// Pick a photo from the library or upload a new one in the same form (the
+// page reads `${name}Upload` first). Thumbnails load only when opened.
+const { label, name, value, library, required = false, error } = Astro.props;
+const current = library.find((picture) => picture.id === value) ?? null;
+const thumb = (picture: Picture) => [...picture.variants].sort((a, b) => a.width - b.width)[0]?.webp ?? "";
+---
+
+<fieldset class="picker">
+  <legend>{label}{!required && <span class="field-hint"> (opcional)</span>}</legend>
+  <div class="picker__current">
+    {current ? <img src={thumb(current)} alt={current.alt} width="120" height="90" /> : <span class="picker__none">Nenhuma imagem</span>}
+  </div>
+  <details class="picker__library">
+    <summary>Escolher da biblioteca ({library.length})</summary>
+    <div class="picker__grid">
+      {
+        !required && (
+          <label class="picker__item picker__item--none">
+            <input type="radio" name={name} value="" checked={!value} />
+            <span>Sem imagem</span>
+          </label>
+        )
+      }
+      {
+        library.map((picture) => (
+          <label class="picker__item" title={picture.alt}>
+            <input type="radio" name={name} value={picture.id} checked={picture.id === value} />
+            <img src={thumb(picture)} alt={picture.alt} loading="lazy" width="120" height="90" />
+          </label>
+        ))
+      }
+    </div>
+  </details>
+  <div class="field">
+    <label for={`${name}-upload`}>Ou envie uma nova imagem</label>
+    <input id={`${name}-upload`} name={`${name}Upload`} type="file" accept="image/jpeg,image/png,image/webp,image/avif" />
+    <label for={`${name}-alt`}>Descrição da nova imagem (texto alternativo)</label>
+    <input id={`${name}-alt`} name={`${name}Alt`} maxlength="200" />
+  </div>
+  {error && <p class="field-error">{error}</p>}
+</fieldset>
+
+<style>
+  .picker {
+    display: grid;
+    gap: 0.6rem;
+    padding: var(--space-s);
+    border: 1px solid var(--cream-200);
+    border-radius: var(--radius-m);
+  }
+  .picker legend {
+    padding-inline: 0.3rem;
+    font-weight: 600;
+    font-size: var(--step--1);
+  }
+  .picker__current img {
+    inline-size: 120px;
+    block-size: 90px;
+    object-fit: cover;
+    border-radius: var(--radius-s);
+  }
+  .picker__none {
+    font-size: var(--step--1);
+    color: var(--wood);
+  }
+  .picker__library summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--green-800);
+  }
+  .picker__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 0.5rem;
+    max-block-size: 22rem;
+    margin-block-start: 0.6rem;
+    overflow-y: auto;
+  }
+  .picker__item {
+    position: relative;
+    display: block;
+    cursor: pointer;
+    border-radius: var(--radius-s);
+  }
+  .picker__item input {
+    position: absolute;
+    inset-block-start: 0.35rem;
+    inset-inline-start: 0.35rem;
+    accent-color: var(--green-800);
+  }
+  .picker__item img {
+    inline-size: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: var(--radius-s);
+  }
+  .picker__item:has(input:checked) img {
+    outline: 3px solid var(--green-800);
+    outline-offset: 1px;
+  }
+  .picker__item--none {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 4 / 3;
+    border: 1px dashed var(--wood);
+    font-size: var(--step--1);
+  }
+</style>

@@ -1,0 +1,35 @@
+---
+import { asc } from "drizzle-orm";
+import { db } from "../../../db";
+import { founders } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { flashFrom, guard } from "../../../lib/admin";
+
+const user = guard(Astro, "content");
+if (user instanceof Response) return user;
+const rows = await db.select().from(founders).orderBy(asc(founders.sortOrder));
+---
+
+<Admin title="Fundadores" flash={flashFrom(Astro.url)}>
+  <div class="toolbar">
+    <p class="muted-small">A ordem define a sequência no site.</p>
+    <a class="button button--small" href="/admin/fundadores/novo">Novo fundador</a>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th class="num">Ordem</th><th>Nome</th><th>Papel</th><th>No site</th></tr></thead>
+      <tbody>
+        {
+          rows.map((founder) => (
+            <tr>
+              <td class="num">{founder.sortOrder}</td>
+              <td><a href={`/admin/fundadores/${founder.id}`}>{founder.name}</a></td>
+              <td>{founder.title}</td>
+              <td>{founder.published ? <span class="badge badge--ok">Visível</span> : <span class="badge">Oculto</span>}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</Admin>

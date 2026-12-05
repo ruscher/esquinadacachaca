@@ -1,0 +1,2 @@
+# RFC 6238 appendix B public test key (base32 of "12345678901234567890"), not a credential.
+tests/unit/crypto.test.ts:generic-api-key:6

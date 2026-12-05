@@ -1,0 +1,99 @@
+---
+import { and, desc, eq, gt } from "drizzle-orm";
+import { db } from "../../../db";
+import { sessions, users } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { flashFrom, guard, redirectWithFlash } from "../../../lib/admin";
+import { audit } from "../../../lib/audit";
+import { PASSWORD_RULE, passwordProblem, ROLE_LABELS, revokeUserSessions } from "../../../lib/auth";
+import { hashPassword, verifyPassword } from "../../../lib/crypto";
+import { formatShortDateTime } from "../../../lib/format";
+
+const sessionUser = guard(Astro, null);
+if (sessionUser instanceof Response) return sessionUser;
+const currentSessionId = Astro.locals.session?.id;
+
+let error: string | null = null;
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const intent = String(form.get("intent") ?? "");
+  if (intent === "password") {
+    const user = await db.query.users.findFirst({ where: eq(users.id, sessionUser.id) });
+    const current = String(form.get("current") ?? "");
+    const next = String(form.get("next") ?? "");
+    if (!user || !(await verifyPassword(current, user.passwordHash))) error = "Senha atual incorreta.";
+    else error = passwordProblem(next);
+    if (!error) {
+      await db
+        .update(users)
+        .set({ passwordHash: await hashPassword(next) })
+        .where(eq(users.id, sessionUser.id));
+      await revokeUserSessions(sessionUser.id, currentSessionId);
+      await audit(Astro, "password.change", "user", sessionUser.id);
+      return redirectWithFlash("/admin/conta", "salvo");
+    }
+  } else if (intent === "revoke-others") {
+    await revokeUserSessions(sessionUser.id, currentSessionId);
+    await audit(Astro, "sessions.revoke", "user", sessionUser.id);
+    return redirectWithFlash("/admin/conta", "revogado");
+  }
+}
+
+const active = await db
+  .select()
+  .from(sessions)
+  .where(and(eq(sessions.userId, sessionUser.id), gt(sessions.expiresAt, new Date())))
+  .orderBy(desc(sessions.lastSeenAt));
+---
+
+<Admin title="Minha conta" flash={error ? { kind: "error", text: error } : flashFrom(Astro.url)}>
+  <section class="panel">
+    <h2>{sessionUser.name}</h2>
+    <p class="muted-small">{sessionUser.email} · {ROLE_LABELS[sessionUser.role]}</p>
+    <p>
+      Verificação em duas etapas: <strong>{sessionUser.totpEnabledAt ? "ativa" : "desativada"}</strong> ·
+      <a href="/admin/conta/2fa">{sessionUser.totpEnabledAt ? "gerenciar" : "ativar"}</a>
+    </p>
+  </section>
+
+  <section class="panel">
+    <h2>Alterar senha</h2>
+    <form method="post" class="form-grid form-grid--2">
+      <input type="hidden" name="intent" value="password" />
+      <div class="field">
+        <label for="current">Senha atual</label>
+        <input id="current" name="current" type="password" autocomplete="current-password" required />
+      </div>
+      <div class="field">
+        <label for="next">Nova senha</label>
+        <input id="next" name="next" type="password" autocomplete="new-password" minlength="12" required aria-describedby="next-hint" />
+        <p id="next-hint" class="field-hint">{PASSWORD_RULE} As outras sessões serão encerradas.</p>
+      </div>
+      <div class="form-actions"><button class="button button--small" type="submit">Salvar senha</button></div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Sessões ativas</h2>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Navegador</th><th>Início</th><th>Último uso</th></tr></thead>
+        <tbody>
+          {
+            active.map((session) => (
+              <tr>
+                <td>{session.userAgent?.slice(0, 80) ?? "Desconhecido"} {session.id === currentSessionId && <span class="badge badge--ok">esta sessão</span>}</td>
+                <td>{formatShortDateTime(session.createdAt)}</td>
+                <td>{formatShortDateTime(session.lastSeenAt)}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+    <form method="post">
+      <input type="hidden" name="intent" value="revoke-others" />
+      <button class="button button--ghost button--small" type="submit">Encerrar as outras sessões</button>
+    </form>
+  </section>
+</Admin>

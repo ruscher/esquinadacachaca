@@ -1,0 +1,36 @@
+---
+import { asc } from "drizzle-orm";
+import { db } from "../../../db";
+import { partners } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { flashFrom, guard } from "../../../lib/admin";
+
+const user = guard(Astro, "content");
+if (user instanceof Response) return user;
+const rows = await db.select().from(partners).orderBy(asc(partners.tier), asc(partners.sortOrder));
+const TIER = { extra_premium: "Extra Premium", premium: "Premium", prata: "Prata" } as const;
+---
+
+<Admin title="Parceiros" flash={flashFrom(Astro.url)}>
+  <div class="toolbar">
+    <span></span>
+    <a class="button button--small" href="/admin/parceiros/novo">Novo parceiro</a>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Nome</th><th>Categoria</th><th class="num">Ordem</th><th>No site</th></tr></thead>
+      <tbody>
+        {
+          rows.map((partner) => (
+            <tr>
+              <td><a href={`/admin/parceiros/${partner.id}`}>{partner.name}</a></td>
+              <td>{TIER[partner.tier]}</td>
+              <td class="num">{partner.sortOrder}</td>
+              <td>{partner.published ? <span class="badge badge--ok">Visível</span> : <span class="badge">Oculto</span>}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</Admin>

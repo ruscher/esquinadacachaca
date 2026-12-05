@@ -1,0 +1,45 @@
+---
+import Admin from "../../layouts/Admin.astro";
+import { PASSWORD_RULE, passwordProblem } from "../../lib/auth";
+import { resetPassword } from "../../lib/password-reset";
+
+const token = Astro.url.searchParams.get("t") ?? "";
+let error: string | null = null;
+let done = false;
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const password = String(form.get("password") ?? "");
+  const confirm = String(form.get("confirm") ?? "");
+  error = passwordProblem(password) ?? (password !== confirm ? "As senhas não coincidem." : null);
+  if (!error) {
+    done = await resetPassword(token, password);
+    if (!done) error = "Link inválido, expirado ou já usado. Peça um novo.";
+  }
+}
+---
+
+<Admin title="Nova senha" bare>
+  {
+    done ? (
+      <p class="notice" role="status">
+        Senha alterada. <a href="/admin/entrar">Entrar no painel</a>
+      </p>
+    ) : (
+      <>
+        {error && <p class="notice notice--error" role="alert">{error}</p>}
+        <form method="post" class="form-grid panel">
+          <div class="field">
+            <label for="password">Nova senha</label>
+            <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="password-hint" />
+            <p id="password-hint" class="field-hint">{PASSWORD_RULE}</p>
+          </div>
+          <div class="field">
+            <label for="confirm">Repita a senha</label>
+            <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required />
+          </div>
+          <button class="button" type="submit">Salvar senha</button>
+        </form>
+      </>
+    )
+  }
+</Admin>

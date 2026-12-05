@@ -1,0 +1,54 @@
+---
+import { desc, eq } from "drizzle-orm";
+import { db } from "../../db";
+import { newsletterSubscriptions } from "../../db/schema";
+import Admin from "../../layouts/Admin.astro";
+import { flashFrom, guard, isUuid, redirectWithFlash } from "../../lib/admin";
+import { audit } from "../../lib/audit";
+import { formatShortDateTime } from "../../lib/format";
+
+const user = guard(Astro, "messages");
+if (user instanceof Response) return user;
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const id = String(form.get("id") ?? "");
+  if (isUuid(id)) {
+    await db.update(newsletterSubscriptions).set({ unsubscribedAt: new Date() }).where(eq(newsletterSubscriptions.id, id));
+    await audit(Astro, "newsletter.unsubscribe", "newsletter", id);
+    return redirectWithFlash("/admin/newsletter", "salvo");
+  }
+}
+const rows = await db.select().from(newsletterSubscriptions).orderBy(desc(newsletterSubscriptions.consentedAt));
+const active = rows.filter((row) => !row.unsubscribedAt);
+---
+
+<Admin title="Newsletter Pingou Notícia" flash={flashFrom(Astro.url)}>
+  <div class="toolbar">
+    <p class="muted-small">{active.length} inscritos ativos. Cada envio deve incluir o link de cancelamento da exportação.</p>
+    <a class="button button--ghost button--small" href="/admin/newsletter.csv">Exportar inscritos (CSV)</a>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>E-mail</th><th>Consentimento</th><th>Situação</th><th></th></tr></thead>
+      <tbody>
+        {
+          rows.map((row) => (
+            <tr>
+              <td>{row.email}</td>
+              <td>{formatShortDateTime(row.consentedAt)} (versão {row.consentVersion})</td>
+              <td>{row.unsubscribedAt ? <span class="badge">Cancelado em {formatShortDateTime(row.unsubscribedAt)}</span> : <span class="badge badge--ok">Ativo</span>}</td>
+              <td>
+                {!row.unsubscribedAt && (
+                  <form method="post">
+                    <input type="hidden" name="id" value={row.id} />
+                    <button class="button button--ghost button--small" type="submit">Cancelar inscrição</button>
+                  </form>
+                )}
+              </td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</Admin>

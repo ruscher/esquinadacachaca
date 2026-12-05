@@ -1,0 +1,149 @@
+---
+import { asc, eq } from "drizzle-orm";
+import { z } from "zod";
+import Field from "../../../components/admin/Field.astro";
+import MediaPicker from "../../../components/admin/MediaPicker.astro";
+import { db } from "../../../db";
+import { postCategories, posts } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { guard, isUniqueViolation, isUuid, redirectWithFlash } from "../../../lib/admin";
+import { audit } from "../../../lib/audit";
+import { purgePublicPages } from "../../../lib/cache";
+import { parseLocalDateTime, slugify, toLocalDateTimeInput } from "../../../lib/format";
+import { parseForm } from "../../../lib/forms";
+import { mediaLibrary, pickedMedia, UploadError } from "../../../lib/media";
+
+const user = guard(Astro, "content");
+if (user instanceof Response) return user;
+const isNew = Astro.params.id === "nova";
+const existing = isUuid(Astro.params.id) ? await db.query.posts.findFirst({ where: eq(posts.id, Astro.params.id) }) : null;
+if (!isNew && !existing) return Astro.rewrite("/404");
+
+const schema = z.object({
+  title: z.string().trim().min(5, "Título muito curto.").max(160),
+  slug: z.string().trim().max(80).default(""),
+  excerpt: z.string().trim().min(20, "Escreva um resumo de pelo menos 20 caracteres.").max(300),
+  body: z.string().trim().min(40, "O texto está muito curto.").max(40_000),
+  categoryId: z.union([z.uuid(), z.literal("")]),
+  author: z.string().trim().min(2).max(80),
+  publishedAt: z.string().default(""),
+  seoTitle: z.string().trim().max(70).default(""),
+  seoDescription: z.string().trim().max(170).default(""),
+});
+
+let values: Record<string, string> = existing
+  ? {
+      title: existing.title,
+      slug: existing.slug,
+      excerpt: existing.excerpt,
+      body: existing.body,
+      categoryId: existing.categoryId ?? "",
+      author: existing.author,
+      publishedAt: toLocalDateTimeInput(existing.publishedAt),
+      seoTitle: existing.seoTitle ?? "",
+      seoDescription: existing.seoDescription ?? "",
+    }
+  : { author: "Esquina da Cachaça" };
+let errors: Record<string, string> = {};
+let coverId: string | null = existing?.coverId ?? null;
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  if (form.get("intent") === "delete" && existing && form.get("confirm") === "on") {
+    await db.delete(posts).where(eq(posts.id, existing.id));
+    await audit(Astro, "post.delete", "post", existing.id, { title: existing.title });
+    await purgePublicPages(Astro);
+    return redirectWithFlash("/admin/noticias", "removido");
+  }
+  const result = parseForm(form, schema);
+  values = result.values;
+  try {
+    coverId = await pickedMedia(form, "coverId", user.id, "noticias");
+  } catch (error) {
+    if (!(error instanceof UploadError)) throw error;
+    errors.coverId = error.message;
+  }
+  if (result.ok && !errors.coverId) {
+    const data = result.data;
+    const publishedAt = data.publishedAt ? parseLocalDateTime(data.publishedAt) : null;
+    const slug = slugify(data.slug || data.title);
+    if (data.publishedAt && !publishedAt) errors.publishedAt = "Data inválida.";
+    else if (!slug) errors.slug = "Informe um endereço válido.";
+    else {
+      const row = {
+        title: data.title,
+        slug,
+        excerpt: data.excerpt,
+        body: data.body,
+        coverId,
+        categoryId: data.categoryId || null,
+        author: data.author,
+        publishedAt,
+        seoTitle: data.seoTitle || null,
+        seoDescription: data.seoDescription || null,
+      };
+      try {
+        if (existing) {
+          await db.update(posts).set(row).where(eq(posts.id, existing.id));
+          await audit(Astro, "post.update", "post", existing.id, { published: Boolean(publishedAt) });
+        } else {
+          const [created] = await db.insert(posts).values(row).returning({ id: posts.id });
+          await audit(Astro, "post.create", "post", created?.id ?? null, { published: Boolean(publishedAt) });
+        }
+        await purgePublicPages(Astro);
+        return redirectWithFlash("/admin/noticias", existing ? "salvo" : "criado");
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+        errors.slug = "Já existe uma notícia com este endereço.";
+      }
+    }
+  } else if (!result.ok) {
+    errors = { ...result.errors, ...errors };
+  }
+  Astro.response.status = 422;
+}
+
+const [categories, library] = await Promise.all([db.select().from(postCategories).orderBy(asc(postCategories.sortOrder)), mediaLibrary()]);
+---
+
+<Admin title={isNew ? "Nova notícia" : "Editar notícia"}>
+  <p><a href="/admin/noticias">← Voltar às notícias</a>{existing?.publishedAt && <> · <a href={`/pingou-noticia/${existing.slug}`} target="_blank">Ver no site</a></>}</p>
+  <form method="post" enctype="multipart/form-data" class="form-grid panel">
+    <Field label="Título" name="title" value={values.title} error={errors.title} required maxlength={160} />
+    <Field label="Resumo" name="excerpt" type="textarea" rows={3} value={values.excerpt} error={errors.excerpt} required maxlength={300} hint="Aparece nas listagens e no compartilhamento." />
+    <Field
+      label="Texto"
+      name="body"
+      type="textarea"
+      rows={16}
+      value={values.body}
+      error={errors.body}
+      required
+      hint="Linha em branco separa parágrafos. ## Título, - item de lista, > citação, **negrito**, *itálico*, [texto](https://link)."
+    />
+    <MediaPicker label="Imagem de capa" name="coverId" value={coverId} library={library} error={errors.coverId} />
+    <div class="form-grid form-grid--2">
+      <Field label="Categoria" name="categoryId" type="select" value={values.categoryId} options={[{ value: "", label: "Sem categoria" }, ...categories.map((category) => ({ value: category.id, label: category.name }))]} />
+      <Field label="Autor" name="author" value={values.author} error={errors.author} required />
+      <Field label="Publicar em" name="publishedAt" type="datetime-local" value={values.publishedAt} error={errors.publishedAt} hint="Vazio mantém como rascunho; data futura agenda a publicação. Horário de Brasília." />
+      <Field label="Endereço (slug)" name="slug" value={values.slug} error={errors.slug} hint="Gerado a partir do título se ficar vazio." />
+      <Field label="Título para buscadores" name="seoTitle" value={values.seoTitle} maxlength={70} />
+      <Field label="Descrição para buscadores" name="seoDescription" value={values.seoDescription} maxlength={170} />
+    </div>
+    <div class="form-actions">
+      <button class="button" type="submit">Salvar</button>
+    </div>
+  </form>
+  {
+    existing && (
+      <form method="post" class="panel">
+        <input type="hidden" name="intent" value="delete" />
+        <label class="check">
+          <input type="checkbox" name="confirm" required />
+          <span>Confirmo a exclusão definitiva desta notícia.</span>
+        </label>
+        <div class="form-actions"><button class="button button--danger button--small" type="submit">Excluir notícia</button></div>
+      </form>
+    )
+  }
+</Admin>

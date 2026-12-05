@@ -1,0 +1,44 @@
+---
+import { desc, eq } from "drizzle-orm";
+import { db } from "../../db";
+import { auditLogs, users } from "../../db/schema";
+import Admin from "../../layouts/Admin.astro";
+import { guard } from "../../lib/admin";
+import { formatShortDateTime } from "../../lib/format";
+
+const user = guard(Astro, "audit");
+if (user instanceof Response) return user;
+const page = Math.max(1, Number.parseInt(Astro.url.searchParams.get("pagina") ?? "1", 10) || 1);
+const rows = await db
+  .select({ log: auditLogs, name: users.name })
+  .from(auditLogs)
+  .leftJoin(users, eq(users.id, auditLogs.userId))
+  .orderBy(desc(auditLogs.createdAt))
+  .limit(100)
+  .offset((page - 1) * 100);
+---
+
+<Admin title="Registro de atividades">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Data</th><th>Usuário</th><th>Ação</th><th>Item</th><th>Detalhes</th></tr></thead>
+      <tbody>
+        {
+          rows.map(({ log, name }) => (
+            <tr>
+              <td>{formatShortDateTime(log.createdAt)}</td>
+              <td>{name ?? "Sistema"}</td>
+              <td>{log.action}</td>
+              <td>{log.entity}{log.entityId && <span class="muted-small"> {log.entityId.slice(0, 13)}</span>}</td>
+              <td class="muted-small">{log.detail ? JSON.stringify(log.detail) : ""}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="form-actions">
+    {page > 1 && <a href={`/admin/auditoria?pagina=${page - 1}`}>← Mais recentes</a>}
+    {rows.length === 100 && <a href={`/admin/auditoria?pagina=${page + 1}`}>Mais antigas →</a>}
+  </p>
+</Admin>

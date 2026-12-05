@@ -2,7 +2,7 @@ import { BLOB_READ_WRITE_TOKEN, UPLOAD_DIR } from "astro:env/server";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { del, put } from "@vercel/blob";
-import { eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import sharp from "sharp";
 import { db } from "../db";
 import { type MediaVariant, media } from "../db/schema";
@@ -97,48 +97,62 @@ async function remove(urls: string[]): Promise<void> {
 }
 
 /**
- * Decodes an admin upload with sharp (the decoder is the type check), drops its
- * metadata and stores AVIF and WebP variants. Returns the new media row.
+ * Decodes an image with sharp (the decoder is the type check: anything it
+ * cannot read is refused), drops its metadata and stores AVIF and WebP
+ * variants under fresh keys.
  */
-export async function ingestUpload(file: File, alt: string, category: string, userId: string): Promise<Picture> {
+async function encodeVariants(file: File): Promise<{ width: number; height: number; variants: MediaVariant[] }> {
   if (file.size === 0) throw new UploadError("Selecione uma imagem.");
   if (file.size > UPLOAD_LIMIT_BYTES) throw new UploadError("A imagem deve ter até 15 MB.");
   const input = Buffer.from(await file.arrayBuffer());
-  const decoder = sharp(input, { limitInputPixels: 60_000_000, failOn: "error" });
-  const meta = await decoder.metadata().catch(() => null);
+  const meta = await sharp(input, { limitInputPixels: 60_000_000, failOn: "error" })
+    .metadata()
+    .catch(() => null);
   if (!meta?.format || !ACCEPTED_FORMATS.has(meta.format)) throw new UploadError("Envie JPEG, PNG, WebP ou AVIF.");
 
   const oriented = await sharp(input, { limitInputPixels: 60_000_000 }).rotate().toColorspace("srgb").toBuffer({ resolveWithObject: true });
   const { width, height } = oriented.info;
   const largest = Math.min(width, Math.floor((LONG_EDGE * width) / Math.max(width, height)));
   const ladder = [...new Set([...WIDTHS.filter((w) => w < largest), largest])];
-  const id = crypto.randomUUID();
+  const key = crypto.randomUUID();
   const variants: MediaVariant[] = [];
   for (const target of ladder) {
     const resized = sharp(oriented.data).resize({ width: target, withoutEnlargement: true });
     const [avif, webp] = await Promise.all([resized.clone().avif({ quality: 55, effort: 4 }).toBuffer(), resized.clone().webp({ quality: 80 }).toBuffer()]);
     variants.push({
       width: target,
-      avif: await store(`media/${id}-${target}.avif`, avif, "image/avif"),
-      webp: await store(`media/${id}-${target}.webp`, webp, "image/webp"),
+      avif: await store(`media/${key}-${target}.avif`, avif, "image/avif"),
+      webp: await store(`media/${key}-${target}.webp`, webp, "image/webp"),
     });
   }
+  return { width: largest, height: Math.round((height * largest) / width), variants };
+}
+
+function storedFiles(variants: MediaVariant[]): string[] {
+  return variants.flatMap((variant) => [variant.webp, variant.avif].filter((url): url is string => Boolean(url)));
+}
+
+export async function ingestUpload(file: File, alt: string, category: string, userId: string): Promise<Picture> {
+  const encoded = await encodeVariants(file);
+  const id = crypto.randomUUID();
   const [row] = await db
     .insert(media)
-    .values({
-      id,
-      slug: `upload-${id}`,
-      source: "upload",
-      width: largest,
-      height: Math.round((height * largest) / width),
-      variants,
-      alt,
-      category,
-      createdBy: userId,
-    })
+    .values({ id, slug: `upload-${id}`, source: "upload", ...encoded, alt, category, createdBy: userId })
     .returning(PICTURE_COLUMNS);
   if (!row) throw new Error("Media insert returned no row");
   return row;
+}
+
+/** Swaps the file behind a picture; every page using it shows the new one. */
+export async function replacePicture(id: string, file: File): Promise<void> {
+  const current = await db.query.media.findFirst({ where: eq(media.id, id) });
+  if (!current) throw new UploadError("Imagem não encontrada.");
+  const encoded = await encodeVariants(file);
+  await db
+    .update(media)
+    .set({ ...encoded, source: "upload" })
+    .where(eq(media.id, id));
+  if (current.source === "upload") await remove(storedFiles(current.variants));
 }
 
 /** Deletes an uploaded picture; refuses while content still references it. */
@@ -151,7 +165,7 @@ export async function deleteUpload(id: string): Promise<"deleted" | "in-use" | "
     if ((error as { cause?: { code?: string } }).cause?.code === "23503") return "in-use";
     throw error;
   }
-  await remove(row.variants.flatMap((variant) => [variant.webp, variant.avif].filter((url): url is string => Boolean(url))));
+  await remove(storedFiles(row.variants));
   return "deleted";
 }
 
@@ -162,4 +176,28 @@ export async function readLocalUpload(name: string): Promise<Buffer | null> {
     if (error.code === "ENOENT") return null;
     throw error;
   });
+}
+
+/* ---------- Admin forms ---------- */
+
+export async function mediaLibrary(): Promise<Picture[]> {
+  return db.select(PICTURE_COLUMNS).from(media).orderBy(desc(media.createdAt), media.slug);
+}
+
+/**
+ * The picture a MediaPicker field resolved to: a fresh upload wins over the
+ * library choice. Returns null when nothing was chosen.
+ */
+export async function pickedMedia(form: FormData, name: string, userId: string, category: string): Promise<string | null> {
+  const upload = form.get(`${name}Upload`);
+  if (upload instanceof File && upload.size > 0) {
+    const alt = String(form.get(`${name}Alt`) ?? "").trim();
+    if (alt.length < 3) throw new UploadError("Descreva a nova imagem (texto alternativo) para quem não pode vê-la.");
+    return (await ingestUpload(upload, alt.slice(0, 200), category, userId)).id;
+  }
+  const chosen = String(form.get(name) ?? "");
+  if (!chosen) return null;
+  const exists = await db.query.media.findFirst({ where: eq(media.id, chosen), columns: { id: true } });
+  if (!exists) throw new UploadError("A imagem escolhida não existe mais.");
+  return exists.id;
 }

@@ -1,0 +1,33 @@
+---
+import { asc } from "drizzle-orm";
+import { db } from "../../../db";
+import { pages } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { flashFrom, guard } from "../../../lib/admin";
+import { formatShortDateTime } from "../../../lib/format";
+
+const user = guard(Astro, "content");
+if (user instanceof Response) return user;
+const rows = await db.select().from(pages).orderBy(asc(pages.title));
+---
+
+<Admin title="Páginas" flash={flashFrom(Astro.url)}>
+  <p class="muted-small">Textos institucionais e políticas. As páginas marcadas "aguardando aprovação" precisam ser revisadas pela responsável pelo estabelecimento antes da publicação definitiva.</p>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Página</th><th>Endereço</th><th>Situação</th><th>Atualizada</th></tr></thead>
+      <tbody>
+        {
+          rows.map((page) => (
+            <tr>
+              <td><a href={`/admin/paginas/${page.slug}`}>{page.title}</a></td>
+              <td><a href={`/${page.slug}`} target="_blank">/{page.slug}</a></td>
+              <td>{page.requiresApproval ? <span class="badge badge--wait">Aguardando aprovação</span> : <span class="badge badge--ok">Aprovada</span>}</td>
+              <td>{formatShortDateTime(page.updatedAt)}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</Admin>

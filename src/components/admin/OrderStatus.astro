@@ -1,0 +1,17 @@
+---
+interface Props {
+  status: "pending" | "confirmed" | "expired" | "cancelled" | "refunded" | "conflict";
+}
+
+const LABEL = {
+  pending: ["Aguardando pagamento", "wait"],
+  confirmed: ["Confirmado", "ok"],
+  expired: ["Expirado", "stop"],
+  cancelled: ["Cancelado", "stop"],
+  refunded: ["Reembolsado", "stop"],
+  conflict: ["Pago sem vaga", "wait"],
+} as const;
+const [label, tone] = LABEL[Astro.props.status];
+---
+
+<span class={`badge badge--${tone}`}>{label}</span>

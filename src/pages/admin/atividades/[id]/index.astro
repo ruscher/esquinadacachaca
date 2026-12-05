@@ -1,0 +1,242 @@
+---
+import { desc, eq } from "drizzle-orm";
+import { z } from "zod";
+import Field from "../../../../components/admin/Field.astro";
+import MediaPicker from "../../../../components/admin/MediaPicker.astro";
+import OrderStatus from "../../../../components/admin/OrderStatus.astro";
+import { db } from "../../../../db";
+import { activities, customers, orders } from "../../../../db/schema";
+import Admin from "../../../../layouts/Admin.astro";
+import { flashFrom, guard, isUniqueViolation, isUuid, redirectWithFlash } from "../../../../lib/admin";
+import { audit } from "../../../../lib/audit";
+import { can } from "../../../../lib/auth";
+import { purgePublicPages } from "../../../../lib/cache";
+import { ACTIVITY_PATHS } from "../../../../lib/content";
+import { centsToInput, formatMoney, formatShortDateTime, parseLocalDateTime, parseMoney, slugify, toLocalDateTimeInput } from "../../../../lib/format";
+import { parseForm } from "../../../../lib/forms";
+import { mediaLibrary, pickedMedia, UploadError } from "../../../../lib/media";
+import { seatsTaken } from "../../../../lib/seats";
+
+const user = guard(Astro, "activities");
+if (user instanceof Response) return user;
+const isNew = Astro.params.id === "nova";
+const existing = isUuid(Astro.params.id) ? await db.query.activities.findFirst({ where: eq(activities.id, Astro.params.id) }) : null;
+if (!isNew && !existing) return Astro.rewrite("/404");
+
+const schema = z.object({
+  type: z.enum(["course", "event", "experience"]),
+  title: z.string().trim().min(3).max(160),
+  slug: z.string().trim().max(80).default(""),
+  summary: z.string().trim().min(10, "Resumo muito curto.").max(300),
+  description: z.string().trim().min(20, "Descrição muito curta.").max(20_000),
+  instructor: z.string().trim().max(120).default(""),
+  workload: z.string().trim().max(60).default(""),
+  startsAt: z.string().default(""),
+  endsAt: z.string().default(""),
+  scheduleNote: z.string().trim().max(120).default(""),
+  location: z.string().trim().max(160).default(""),
+  capacity: z.string().trim().default(""),
+  price: z.string().trim().default(""),
+  maxInstallments: z.coerce.number().int().min(1).max(12),
+  status: z.enum(["draft", "announced", "open", "closed", "cancelled"]),
+  registrationClosesAt: z.string().default(""),
+  seoDescription: z.string().trim().max(170).default(""),
+});
+
+let values: Record<string, string> = existing
+  ? {
+      type: existing.type,
+      title: existing.title,
+      slug: existing.slug,
+      summary: existing.summary,
+      description: existing.description,
+      instructor: existing.instructor ?? "",
+      workload: existing.workload ?? "",
+      startsAt: toLocalDateTimeInput(existing.startsAt),
+      endsAt: toLocalDateTimeInput(existing.endsAt),
+      scheduleNote: existing.scheduleNote ?? "",
+      location: existing.location ?? "",
+      capacity: existing.capacity ? String(existing.capacity) : "",
+      price: centsToInput(existing.priceCents),
+      maxInstallments: String(existing.maxInstallments),
+      status: existing.status,
+      registrationClosesAt: toLocalDateTimeInput(existing.registrationClosesAt),
+      seoDescription: existing.seoDescription ?? "",
+    }
+  : { type: Astro.url.searchParams.get("tipo") === "event" ? "event" : "course", status: "draft", maxInstallments: "1", location: "Esquina da Cachaça" };
+let errors: Record<string, string> = {};
+let coverId = existing?.coverId ?? null;
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const result = parseForm(form, schema);
+  values = result.values;
+  try {
+    coverId = await pickedMedia(form, "coverId", user.id, "atividades");
+  } catch (error) {
+    if (!(error instanceof UploadError)) throw error;
+    errors.coverId = error.message;
+  }
+  if (result.ok) {
+    const data = result.data;
+    const optionalDate = (field: "startsAt" | "endsAt" | "registrationClosesAt") => {
+      if (!data[field]) return null;
+      const parsed = parseLocalDateTime(data[field]);
+      if (!parsed) errors[field] = "Data inválida.";
+      return parsed;
+    };
+    const startsAt = optionalDate("startsAt");
+    const endsAt = optionalDate("endsAt");
+    const registrationClosesAt = optionalDate("registrationClosesAt");
+    const priceCents = data.price ? parseMoney(data.price) : null;
+    if (data.price && (priceCents === null || priceCents <= 0)) errors.price = "Use o formato 350,00.";
+    const capacity = data.capacity ? Number.parseInt(data.capacity, 10) : null;
+    if (data.capacity && (!capacity || capacity < 1)) errors.capacity = "Informe um número de vagas maior que zero.";
+    if (data.status === "open" && priceCents === null) errors.price = "Defina o preço para abrir inscrições.";
+    if (startsAt && endsAt && endsAt < startsAt) errors.endsAt = "O término deve ser depois do início.";
+    if (existing && capacity !== null && capacity < (await seatsTaken(db, existing.id)))
+      errors.capacity = "Há mais inscrições confirmadas ou em reserva do que este número de vagas.";
+    const slug = slugify(data.slug || data.title);
+    if (Object.keys(errors).length === 0) {
+      const row = {
+        type: data.type,
+        title: data.title,
+        slug,
+        summary: data.summary,
+        description: data.description,
+        coverId,
+        instructor: data.instructor || null,
+        workload: data.workload || null,
+        startsAt,
+        endsAt,
+        scheduleNote: data.scheduleNote || null,
+        location: data.location || null,
+        capacity,
+        priceCents,
+        maxInstallments: data.maxInstallments,
+        status: data.status,
+        registrationClosesAt,
+        seoDescription: data.seoDescription || null,
+      };
+      try {
+        if (existing) {
+          await db.update(activities).set(row).where(eq(activities.id, existing.id));
+          // Price changes are audited with both values: they affect what customers pay.
+          await audit(Astro, "activity.update", "activity", existing.id, { status: row.status, priceFrom: existing.priceCents, priceTo: priceCents, capacity });
+        } else {
+          const [created] = await db.insert(activities).values(row).returning({ id: activities.id });
+          await audit(Astro, "activity.create", "activity", created?.id ?? null, { status: row.status, price: priceCents });
+        }
+        await purgePublicPages(Astro);
+        return redirectWithFlash("/admin/atividades", existing ? "salvo" : "criado");
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+        errors.slug = "Já existe uma atividade com este endereço.";
+      }
+    }
+  } else {
+    errors = { ...result.errors, ...errors };
+  }
+  Astro.response.status = 422;
+}
+
+const library = await mediaLibrary();
+const registrations =
+  existing && can(user.role, "orders")
+    ? await db
+        .select({ order: orders, customer: customers })
+        .from(orders)
+        .innerJoin(customers, eq(customers.id, orders.customerId))
+        .where(eq(orders.activityId, existing.id))
+        .orderBy(desc(orders.createdAt))
+    : [];
+---
+
+<Admin title={isNew ? "Nova atividade" : existing?.title ?? ""} flash={flashFrom(Astro.url)}>
+  <p>
+    <a href="/admin/atividades">← Voltar</a>
+    {existing && existing.status !== "draft" && <> · <a href={`${ACTIVITY_PATHS[existing.type]}/${existing.slug}`} target="_blank">Ver no site</a></>}
+  </p>
+  <form method="post" enctype="multipart/form-data" class="form-grid panel">
+    <div class="form-grid form-grid--2">
+      <Field
+        label="Tipo"
+        name="type"
+        type="select"
+        value={values.type}
+        required
+        options={[
+          { value: "course", label: "Curso (/cursos)" },
+          { value: "event", label: "Evento (/agenda)" },
+          { value: "experience", label: "Experiência (/agenda)" },
+        ]}
+      />
+      <Field
+        label="Situação"
+        name="status"
+        type="select"
+        value={values.status}
+        error={errors.status}
+        required
+        options={[
+          { value: "draft", label: "Rascunho (fora do site)" },
+          { value: "announced", label: "Anunciado (sem inscrição)" },
+          { value: "open", label: "Inscrições abertas" },
+          { value: "closed", label: "Inscrições encerradas" },
+          { value: "cancelled", label: "Cancelado" },
+        ]}
+      />
+    </div>
+    <Field label="Título" name="title" value={values.title} error={errors.title} required />
+    <Field label="Resumo" name="summary" type="textarea" rows={2} value={values.summary} error={errors.summary} required maxlength={300} />
+    <Field label="Descrição completa" name="description" type="textarea" rows={12} value={values.description} error={errors.description} required hint="Programa, o que está incluso, pré-requisitos. Linha em branco separa parágrafos; - para listas." />
+    <MediaPicker label="Fotografia" name="coverId" value={coverId} library={library} error={errors.coverId} />
+    <div class="form-grid form-grid--2">
+      <Field label="Instrutor ou anfitrião" name="instructor" value={values.instructor} />
+      <Field label="Carga horária" name="workload" value={values.workload} placeholder="Ex.: 8 horas" />
+      <Field label="Início" name="startsAt" type="datetime-local" value={values.startsAt} error={errors.startsAt} hint="Horário de Brasília." />
+      <Field label="Término" name="endsAt" type="datetime-local" value={values.endsAt} error={errors.endsAt} />
+      <Field label="Horário (texto)" name="scheduleNote" value={values.scheduleNote} placeholder="Ex.: sábados, das 14h às 18h" />
+      <Field label="Local" name="location" value={values.location} />
+      <Field label="Vagas" name="capacity" type="number" value={values.capacity} error={errors.capacity} hint="Vazio = sem limite." />
+      <Field label="Preço (R$)" name="price" value={values.price} error={errors.price} placeholder="350,00" />
+      <Field label="Parcelas no cartão (máximo)" name="maxInstallments" type="number" value={values.maxInstallments} required hint="1 a 12. Confirme as condições na conta Asaas." />
+      <Field label="Encerrar inscrições em" name="registrationClosesAt" type="datetime-local" value={values.registrationClosesAt} error={errors.registrationClosesAt} />
+      <Field label="Endereço (slug)" name="slug" value={values.slug} error={errors.slug} hint="Gerado a partir do título se ficar vazio." />
+      <Field label="Descrição para buscadores" name="seoDescription" value={values.seoDescription} maxlength={170} />
+    </div>
+    <div class="form-actions"><button class="button" type="submit">Salvar</button></div>
+  </form>
+
+  {
+    existing && can(user.role, "orders") && (
+      <section class="panel">
+        <div class="toolbar">
+          <h2>Inscrições ({registrations.filter(({ order }) => order.status === "confirmed").length} confirmadas{existing.capacity ? ` de ${existing.capacity} vagas` : ""})</h2>
+          <a class="button button--ghost button--small" href={`/admin/atividades/${existing.id}/inscricoes.csv`}>Exportar CSV</a>
+        </div>
+        {registrations.length === 0 ? (
+          <p class="muted-small">Nenhuma inscrição ainda.</p>
+        ) : (
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Pedido</th><th>Nome</th><th>Contato</th><th class="num">Valor</th><th>Situação</th><th>Data</th></tr></thead>
+              <tbody>
+                {registrations.map(({ order, customer }) => (
+                  <tr>
+                    <td><a href={`/admin/pedidos/${order.id}`}>{order.code}</a></td>
+                    <td>{customer.name}</td>
+                    <td>{customer.email}<br /><span class="muted-small">{customer.phone}</span></td>
+                    <td class="num">{formatMoney(order.amountCents)}</td>
+                    <td><OrderStatus status={order.status} /></td>
+                    <td>{formatShortDateTime(order.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    )
+  }
+</Admin>

@@ -1,0 +1,31 @@
+---
+import Admin from "../../../layouts/Admin.astro";
+import { passTotp } from "../../../lib/auth";
+
+const session = Astro.locals.session;
+if (!session) return Astro.redirect("/admin/entrar", 303);
+if (session.mfaPassed || !session.user.totpEnabledAt) return Astro.redirect("/admin", 303);
+
+let error: string | null = null;
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const code = String(form.get("code") ?? "").replace(/\s/g, "");
+  const result = await passTotp(Astro, session, code);
+  if (result === "ok") return Astro.redirect("/admin", 303);
+  error = result === "throttled" ? "Muitas tentativas. Aguarde 15 minutos." : "Código inválido ou já usado. Use o código atual do aplicativo.";
+  Astro.response.status = 401;
+}
+---
+
+<Admin title="Verificação em duas etapas" bare>
+  <p>Digite o código de 6 dígitos do seu aplicativo autenticador.</p>
+  {error && <p class="notice notice--error" role="alert">{error}</p>}
+  <form method="post" class="form-grid panel">
+    <div class="field">
+      <label for="code">Código</label>
+      <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus />
+    </div>
+    <button class="button" type="submit">Verificar</button>
+  </form>
+  <form method="post" action="/admin/sair"><button class="button button--ghost button--small" type="submit">Usar outra conta</button></form>
+</Admin>

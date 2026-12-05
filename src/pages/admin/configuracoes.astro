@@ -1,0 +1,220 @@
+---
+import Field from "../../components/admin/Field.astro";
+import Admin from "../../layouts/Admin.astro";
+import { flashFrom, guard, redirectWithFlash } from "../../lib/admin";
+import { audit } from "../../lib/audit";
+import { can } from "../../lib/auth";
+import { purgePublicPages } from "../../lib/cache";
+import { centsToInput, parseMoney } from "../../lib/format";
+import { formValues } from "../../lib/forms";
+import { mediaLibrary } from "../../lib/media";
+import { clubSchema, coursesSchema, getSetting, homeSchema, paymentSchema, saveSetting, siteSchema } from "../../lib/settings";
+
+const user = guard(Astro, "content");
+if (user instanceof Response) return user;
+const canPayments = can(user.role, "finance");
+
+const TABS = [
+  { key: "site", label: "Contato e endereço" },
+  { key: "inicio", label: "Página inicial" },
+  { key: "clube", label: "Clube" },
+  { key: "cursos", label: "Cursos" },
+  ...(canPayments ? [{ key: "pagamentos", label: "Pagamentos" }] : []),
+];
+const tab = TABS.some((item) => item.key === Astro.url.searchParams.get("aba")) ? (Astro.url.searchParams.get("aba") as string) : "site";
+
+/** "a | b" lines to pairs; blank lines ignored. */
+const pairs = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => line.split("|").map((part) => part.trim()))
+    .filter((parts) => parts[0]);
+const lines = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+let errors: string[] = [];
+if (Astro.request.method === "POST") {
+  const values = formValues(await Astro.request.formData());
+  let parsed: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } } = { success: false };
+  if (tab === "site") {
+    const candidate = {
+      ...values,
+      latitude: Number(values.latitude),
+      longitude: Number(values.longitude),
+      region: (values.region ?? "").toUpperCase(),
+      hours: pairs(values.hours ?? "").map(([days, time]) => ({ days, time: time ?? "" })),
+    };
+    parsed = siteSchema.safeParse(candidate);
+    if (parsed.success) await saveSetting("site", siteSchema.parse(candidate));
+  } else if (tab === "inicio") {
+    parsed = homeSchema.safeParse(values);
+    if (parsed.success) await saveSetting("home", homeSchema.parse(values));
+  } else if (tab === "clube") {
+    const candidate = {
+      enabled: values.enabled === "on",
+      priceCents: parseMoney(values.price ?? "") ?? -1,
+      headline: values.headline,
+      intro: values.intro,
+      perks: lines(values.perks ?? ""),
+      benefits: pairs(values.benefits ?? "").map(([title, description]) => ({ title, description: description ?? "" })),
+    };
+    parsed = clubSchema.safeParse(candidate);
+    if (parsed.success) await saveSetting("club", clubSchema.parse(candidate));
+  } else if (tab === "cursos") {
+    const candidate = {
+      agendaNotice: values.agendaNotice,
+      intro: values.intro,
+      modalities: pairs(values.modalities ?? "").map(([title, description]) => ({ title, description: description ?? "" })),
+    };
+    parsed = coursesSchema.safeParse(candidate);
+    if (parsed.success) await saveSetting("courses", coursesSchema.parse(candidate));
+  } else if (tab === "pagamentos" && canPayments) {
+    const candidate = {
+      pix: values.pix === "on",
+      creditCard: values.creditCard === "on",
+      boleto: values.boleto === "on",
+      holdMinutes: Number(values.holdMinutes),
+      boletoHoldDays: Number(values.boletoHoldDays),
+    };
+    parsed = paymentSchema.safeParse(candidate);
+    if (parsed.success) await saveSetting("payments", paymentSchema.parse(candidate));
+  }
+  if (parsed.success) {
+    await audit(Astro, "settings.update", "settings", tab);
+    await purgePublicPages(Astro);
+    return redirectWithFlash(`/admin/configuracoes?aba=${tab}`, "salvo");
+  }
+  errors = (parsed.error?.issues ?? []).map((issue) => `${issue.path.join(".") || "formulário"}: ${issue.message}`);
+  Astro.response.status = 422;
+}
+
+const [site, home, club, courses, payments, library] = await Promise.all([
+  getSetting("site"),
+  getSetting("home"),
+  getSetting("club"),
+  getSetting("courses"),
+  getSetting("payments"),
+  mediaLibrary(),
+]);
+---
+
+<Admin title="Configurações" flash={errors.length ? { kind: "error", text: `Corrija: ${errors.join("; ")}` } : flashFrom(Astro.url)}>
+  <nav class="tabs" aria-label="Seções">
+    {TABS.map((item) => <a href={`/admin/configuracoes?aba=${item.key}`} aria-current={item.key === tab ? "page" : undefined}>{item.label}</a>)}
+  </nav>
+
+  {
+    tab === "site" && (
+      <form method="post" class="form-grid panel">
+        <div class="form-grid form-grid--2">
+          <Field label="Telefone exibido" name="phoneDisplay" value={site.phoneDisplay} required />
+          <Field label="WhatsApp (somente números, com 55 e DDD)" name="whatsapp" value={site.whatsapp} required />
+          <Field label="E-mail de contato" name="email" type="email" value={site.email} required />
+          <Field label="Instagram (usuário)" name="instagram" value={site.instagram} />
+          <Field label="Facebook (usuário)" name="facebook" value={site.facebook} />
+        </div>
+        <div class="form-grid form-grid--2">
+          <Field label="Endereço" name="street" value={site.street} required />
+          <Field label="Bairro" name="district" value={site.district} required />
+          <Field label="Cidade" name="city" value={site.city} required />
+          <Field label="UF" name="region" value={site.region} required maxlength={2} />
+          <Field label="CEP" name="postalCode" value={site.postalCode} />
+          <Field label="Latitude" name="latitude" value={site.latitude} required />
+          <Field label="Longitude" name="longitude" value={site.longitude} required />
+          <Field label="Link do Google Maps" name="googleMapsUrl" type="url" value={site.googleMapsUrl} />
+          <Field label="Link do Waze" name="wazeUrl" type="url" value={site.wazeUrl} />
+        </div>
+        <Field label="Horários" name="hours" type="textarea" rows={3} value={site.hours.map((slot) => `${slot.days} | ${slot.time}`).join("\n")} hint="Uma linha por faixa: Dias | Horário. Ex.: Terça a domingo | 18h às 0h" />
+        <Field label="Como chegar" name="directions" type="textarea" rows={3} value={site.directions} maxlength={600} />
+        <div class="form-actions"><button class="button" type="submit">Salvar</button></div>
+      </form>
+    )
+  }
+
+  {
+    tab === "inicio" && (
+      <form method="post" class="form-grid panel">
+        <Field label="Chamada principal" name="heroTitle" value={home.heroTitle} required maxlength={120} />
+        <Field label="Texto complementar" name="heroSubtitle" value={home.heroSubtitle} maxlength={200} />
+        <Field
+          label="Fotografia de abertura"
+          name="heroImage"
+          type="select"
+          value={home.heroImage}
+          required
+          options={library.map((picture) => ({ value: picture.slug, label: picture.alt.slice(0, 90) }))}
+          hint="Prefira fotos horizontais de alta resolução."
+        />
+        <Field label="Assinatura do rodapé" name="signature" value={home.signature} maxlength={200} />
+        <div class="form-actions"><button class="button" type="submit">Salvar</button></div>
+      </form>
+    )
+  }
+
+  {
+    tab === "clube" && (
+      <form method="post" class="form-grid panel">
+        <Field label="Adesões abertas" name="enabled" type="checkbox" value={club.enabled} />
+        <div class="form-grid form-grid--2">
+          <Field label="Mensalidade (R$)" name="price" value={centsToInput(club.priceCents)} required hint="Vale para novas assinaturas; as existentes mantêm o valor contratado." />
+          <Field label="Chamada" name="headline" value={club.headline} required maxlength={160} />
+        </div>
+        <Field label="Apresentação" name="intro" type="textarea" rows={3} value={club.intro} maxlength={600} />
+        <Field label="O que o membro recebe" name="perks" type="textarea" rows={6} value={club.perks.join("\n")} hint="Um item por linha." />
+        <Field label="Destaques" name="benefits" type="textarea" rows={4} value={club.benefits.map((item) => `${item.title} | ${item.description}`).join("\n")} hint="Uma linha por destaque: Título | Descrição." />
+        <div class="form-actions"><button class="button" type="submit">Salvar</button></div>
+      </form>
+    )
+  }
+
+  {
+    tab === "cursos" && (
+      <form method="post" class="form-grid panel">
+        <Field label="Aviso da agenda" name="agendaNotice" value={courses.agendaNotice} required maxlength={160} />
+        <Field label="Apresentação" name="intro" type="textarea" rows={3} value={courses.intro} maxlength={600} />
+        <Field label="Formações" name="modalities" type="textarea" rows={6} value={courses.modalities.map((item) => `${item.title} | ${item.description}`).join("\n")} hint="Uma linha por formação: Nome | Descrição." />
+        <div class="form-actions"><button class="button" type="submit">Salvar</button></div>
+      </form>
+    )
+  }
+
+  {
+    tab === "pagamentos" && canPayments && (
+      <form method="post" class="form-grid panel">
+        <p class="muted-small">Formas oferecidas no checkout. Ative somente as liberadas na conta Asaas.</p>
+        <Field label="Pix" name="pix" type="checkbox" value={payments.pix} />
+        <Field label="Cartão de crédito (no ambiente do Asaas)" name="creditCard" type="checkbox" value={payments.creditCard} />
+        <Field label="Boleto" name="boleto" type="checkbox" value={payments.boleto} hint="Só aparece em atividades com pelo menos 6 dias de antecedência." />
+        <div class="form-grid form-grid--2">
+          <Field label="Reserva da vaga para Pix e cartão (minutos)" name="holdMinutes" type="number" value={payments.holdMinutes} required />
+          <Field label="Prazo extra de compensação do boleto (dias)" name="boletoHoldDays" type="number" value={payments.boletoHoldDays} required />
+        </div>
+        <div class="form-actions"><button class="button" type="submit">Salvar</button></div>
+      </form>
+    )
+  }
+</Admin>
+
+<style>
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .tabs a {
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--cream-200);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: var(--step--1);
+  }
+  .tabs a[aria-current="page"] {
+    background: var(--green-800);
+    border-color: var(--green-800);
+    color: var(--warm-white);
+  }
+</style>

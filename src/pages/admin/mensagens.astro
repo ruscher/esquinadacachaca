@@ -1,0 +1,107 @@
+---
+import { desc, eq, isNull, lt } from "drizzle-orm";
+import { db } from "../../db";
+import { activities, contactMessages } from "../../db/schema";
+import Admin from "../../layouts/Admin.astro";
+import { flashFrom, guard, isUuid, redirectWithFlash } from "../../lib/admin";
+import { audit } from "../../lib/audit";
+import { formatShortDateTime } from "../../lib/format";
+
+const user = guard(Astro, "messages");
+if (user instanceof Response) return user;
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const id = String(form.get("id") ?? "");
+  const intent = String(form.get("intent") ?? "");
+  if (intent === "handled" && isUuid(id)) {
+    await db.update(contactMessages).set({ handledAt: new Date(), handledBy: user.id }).where(eq(contactMessages.id, id));
+    return redirectWithFlash("/admin/mensagens", "salvo");
+  }
+  if (intent === "delete" && isUuid(id) && form.get("confirm") === "on") {
+    await db.delete(contactMessages).where(eq(contactMessages.id, id));
+    await audit(Astro, "message.delete", "contact_message", id);
+    return redirectWithFlash("/admin/mensagens", "removido");
+  }
+  if (intent === "purge-old" && form.get("confirm") === "on") {
+    // Retention from the privacy policy: two years after the message was answered.
+    const cutoff = new Date(Date.now() - 2 * 365 * 86_400_000);
+    const removed = await db.delete(contactMessages).where(lt(contactMessages.handledAt, cutoff)).returning({ id: contactMessages.id });
+    await audit(Astro, "message.purge", "contact_message", null, { removed: removed.length });
+    return redirectWithFlash("/admin/mensagens", "removido");
+  }
+}
+
+const filter = Astro.url.searchParams.get("todas") === "1" ? undefined : isNull(contactMessages.handledAt);
+const rows = await db
+  .select({ message: contactMessages, activity: activities.title })
+  .from(contactMessages)
+  .leftJoin(activities, eq(activities.id, contactMessages.activityId))
+  .where(filter)
+  .orderBy(desc(contactMessages.createdAt))
+  .limit(200);
+const TOPIC = {
+  contato: "Contato",
+  curso: "Interesse em curso",
+  evento: "Interesse em evento",
+  parceria: "Parceria",
+  privacidade: "Privacidade (LGPD)",
+} as const;
+---
+
+<Admin title="Mensagens" flash={flashFrom(Astro.url)}>
+  <div class="toolbar">
+    <p class="muted-small">
+      {filter ? "Mostrando mensagens não atendidas." : "Mostrando todas as mensagens."}
+      <a href={filter ? "/admin/mensagens?todas=1" : "/admin/mensagens"}>{filter ? "Ver todas" : "Só não atendidas"}</a>
+    </p>
+    <form method="post" class="form-actions">
+      <input type="hidden" name="intent" value="purge-old" />
+      <label class="check"><input type="checkbox" name="confirm" required /><span>Excluir mensagens atendidas há mais de 2 anos</span></label>
+      <button class="button button--ghost button--small" type="submit">Aplicar retenção</button>
+    </form>
+  </div>
+  {
+    rows.length === 0 ? (
+      <p class="panel">Nenhuma mensagem.</p>
+    ) : (
+      rows.map(({ message, activity }) => (
+        <article class="panel">
+          <div class="toolbar">
+            <h2>{message.name} <span class="badge">{TOPIC[message.topic]}</span>{message.topic === "privacidade" && <span class="badge badge--wait">responder em até 15 dias</span>}</h2>
+            <span class="muted-small">{formatShortDateTime(message.createdAt)}</span>
+          </div>
+          <p class="muted-small">
+            <a href={`mailto:${message.email}`}>{message.email}</a>
+            {message.phone && ` · ${message.phone}`}
+            {activity && ` · ${activity}`}
+          </p>
+          <p class="message">{message.message}</p>
+          <div class="form-actions">
+            {message.handledAt ? (
+              <span class="badge badge--ok">Atendida em {formatShortDateTime(message.handledAt)}</span>
+            ) : (
+              <form method="post">
+                <input type="hidden" name="intent" value="handled" />
+                <input type="hidden" name="id" value={message.id} />
+                <button class="button button--small" type="submit">Marcar como atendida</button>
+              </form>
+            )}
+            <form method="post" class="form-actions">
+              <input type="hidden" name="intent" value="delete" />
+              <input type="hidden" name="id" value={message.id} />
+              <label class="check"><input type="checkbox" name="confirm" required /><span>Excluir</span></label>
+              <button class="button button--ghost button--small" type="submit">Excluir</button>
+            </form>
+          </div>
+        </article>
+      ))
+    )
+  }
+</Admin>
+
+<style>
+  .message {
+    white-space: pre-wrap;
+  }
+</style>

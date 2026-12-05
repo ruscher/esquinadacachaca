@@ -1,0 +1,35 @@
+---
+import Admin from "../../layouts/Admin.astro";
+import { MailNotConfigured } from "../../lib/mail";
+import { requestPasswordReset } from "../../lib/password-reset";
+import { allowHit } from "../../lib/rate-limit";
+
+let message: { kind: "ok" | "error"; text: string } | null = null;
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const email = String(form.get("email") ?? "").slice(0, 254);
+  if (!(await allowHit("password-reset", Astro.clientAddress, 5, 3600))) {
+    message = { kind: "error", text: "Muitos pedidos. Tente novamente mais tarde." };
+  } else {
+    try {
+      await requestPasswordReset(email, Astro.url.origin);
+      message = { kind: "ok", text: "Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha." };
+    } catch (error) {
+      if (!(error instanceof MailNotConfigured)) throw error;
+      message = { kind: "error", text: "O envio de e-mails ainda não está configurado. Peça a um administrador para redefinir sua senha." };
+    }
+  }
+}
+---
+
+<Admin title="Recuperar senha" bare>
+  {message && <p class:list={["notice", { "notice--error": message.kind === "error" }]} role="status">{message.text}</p>}
+  <form method="post" class="form-grid panel">
+    <div class="field">
+      <label for="email">E-mail cadastrado</label>
+      <input id="email" name="email" type="email" autocomplete="username" required />
+    </div>
+    <button class="button" type="submit">Enviar link</button>
+    <a class="muted-small" href="/admin/entrar">Voltar ao login</a>
+  </form>
+</Admin>

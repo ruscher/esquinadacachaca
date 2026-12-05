@@ -1,0 +1,297 @@
+---
+import "@fontsource-variable/manrope/wght.css";
+import "../styles/global.css";
+import Logo from "../components/Logo.astro";
+import type { Flash } from "../lib/admin";
+import { can, type Permission, ROLE_LABELS } from "../lib/auth";
+
+interface Props {
+  title: string;
+  flash?: Flash | undefined;
+  /** Sign-in screens: no navigation. */
+  bare?: boolean;
+}
+
+const { title, flash = null, bare = false } = Astro.props;
+const user = Astro.locals.session?.user ?? null;
+const path = Astro.url.pathname;
+
+const NAV: { href: string; label: string; permission: Permission | null }[] = [
+  { href: "/admin", label: "Painel", permission: null },
+  { href: "/admin/pedidos", label: "Pedidos e inscrições", permission: "orders" },
+  { href: "/admin/financeiro", label: "Financeiro", permission: "finance" },
+  { href: "/admin/atividades", label: "Cursos e eventos", permission: "activities" },
+  { href: "/admin/mensagens", label: "Mensagens", permission: "messages" },
+  { href: "/admin/noticias", label: "Pingou Notícia", permission: "content" },
+  { href: "/admin/paginas", label: "Páginas", permission: "content" },
+  { href: "/admin/fundadores", label: "Fundadores", permission: "content" },
+  { href: "/admin/parceiros", label: "Parceiros", permission: "content" },
+  { href: "/admin/cardapio", label: "Cardápio", permission: "content" },
+  { href: "/admin/galeria", label: "Galeria", permission: "content" },
+  { href: "/admin/midia", label: "Fotografias", permission: "content" },
+  { href: "/admin/newsletter", label: "Newsletter", permission: "messages" },
+  { href: "/admin/configuracoes", label: "Configurações", permission: "content" },
+  { href: "/admin/usuarios", label: "Usuários", permission: "users" },
+  { href: "/admin/auditoria", label: "Auditoria", permission: "audit" },
+];
+const items = user ? NAV.filter((item) => item.permission === null || can(user.role, item.permission)) : [];
+const isCurrent = (href: string) => (href === "/admin" ? path === "/admin" : path === href || path.startsWith(`${href}/`));
+---
+
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>{title} | Painel Esquina da Cachaça</title>
+    <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body class:list={["admin", { "admin--bare": bare || !user }]}>
+    {
+      user && !bare && (
+        <aside class="admin__side surface-green">
+          <a class="admin__brand" href="/admin" aria-label="Painel">
+            <Logo label="" class="admin__logo" />
+          </a>
+          <nav aria-label="Painel">
+            <ul class="admin__nav">
+              {items.map((item) => (
+                <li>
+                  <a href={item.href} aria-current={isCurrent(item.href) ? "page" : undefined}>
+                    {item.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div class="admin__user">
+            <a href="/admin/conta">{user.name}</a>
+            <span>{ROLE_LABELS[user.role]}</span>
+            <form method="post" action="/admin/sair">
+              <button type="submit">Sair</button>
+            </form>
+            <a class="admin__site" href="/" target="_blank">Ver o site</a>
+          </div>
+        </aside>
+      )
+    }
+    <main class="admin__main" id="conteudo">
+      <h1 class="admin__title">{title}</h1>
+      {flash && <p class:list={["notice", { "notice--error": flash.kind === "error" }]} role="status">{flash.text}</p>}
+      <slot />
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  .admin {
+    display: grid;
+    min-block-size: 100dvh;
+    background: var(--cream);
+    font-size: 0.95rem;
+  }
+  @media (min-width: 960px) {
+    .admin:not(.admin--bare) {
+      grid-template-columns: 15.5rem 1fr;
+    }
+  }
+  .admin__side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-m);
+    padding: var(--space-m);
+  }
+  @media (min-width: 960px) {
+    .admin__side {
+      position: sticky;
+      inset-block-start: 0;
+      block-size: 100dvh;
+      overflow-y: auto;
+    }
+  }
+  .admin__logo {
+    inline-size: 7rem;
+    color: var(--cream);
+  }
+  .admin__nav {
+    display: grid;
+    gap: 0.1rem;
+    padding: 0;
+    list-style: none;
+  }
+  @media (max-width: 959px) {
+    .admin__nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+  }
+  .admin__nav a {
+    display: block;
+    padding: 0.45rem 0.7rem;
+    border-radius: var(--radius-s);
+    text-decoration: none;
+    color: var(--cream-muted);
+  }
+  .admin__nav a:hover {
+    background: rgb(245 240 230 / 8%);
+    color: var(--cream);
+  }
+  .admin__nav a[aria-current="page"] {
+    background: rgb(245 240 230 / 12%);
+    color: var(--cream);
+    box-shadow: inset 3px 0 0 var(--copper);
+  }
+  .admin__user {
+    display: grid;
+    gap: 0.3rem;
+    margin-block-start: auto;
+    padding-block-start: var(--space-s);
+    border-block-start: 1px solid rgb(245 240 230 / 15%);
+    font-size: var(--step--1);
+    color: var(--cream-muted);
+  }
+  .admin__user a,
+  .admin__user button {
+    color: var(--cream);
+  }
+  .admin__user button {
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .admin__main {
+    display: grid;
+    align-content: start;
+    gap: var(--space-m);
+    inline-size: min(100%, 76rem);
+    padding: var(--space-l) var(--gutter) var(--space-xl);
+  }
+  .admin--bare .admin__main {
+    inline-size: min(100% - 2rem, 28rem);
+    margin-inline: auto;
+    padding-block: var(--space-xl);
+  }
+  .admin__title {
+    font-size: var(--step-3);
+  }
+  .panel {
+    display: grid;
+    gap: var(--space-s);
+    padding: var(--space-m);
+    border-radius: var(--radius-m);
+    background: var(--warm-white);
+    box-shadow: var(--shadow-soft);
+  }
+  .panel h2 {
+    font-size: var(--step-1);
+  }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-s);
+  }
+  .toolbar form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: end;
+  }
+  .table-wrap {
+    overflow-x: auto;
+    border-radius: var(--radius-m);
+    background: var(--warm-white);
+    box-shadow: var(--shadow-soft);
+  }
+  .table {
+    inline-size: 100%;
+    border-collapse: collapse;
+  }
+  .table th,
+  .table td {
+    padding: 0.65rem 0.85rem;
+    border-block-end: 1px solid var(--cream-200);
+    text-align: start;
+    vertical-align: top;
+  }
+  .table th {
+    font-size: var(--step--1);
+    font-weight: 700;
+    color: var(--wood);
+    background: var(--cream);
+  }
+  .table td.num,
+  .table th.num {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  .table tr:last-child td {
+    border-block-end: 0;
+  }
+  .badge {
+    display: inline-block;
+    padding: 0.1rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    background: var(--cream-200);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .badge--ok {
+    background: #dcebdc;
+    color: var(--success);
+  }
+  .badge--wait {
+    background: #f8e9dc;
+    color: var(--copper-ink);
+  }
+  .badge--stop {
+    background: #f6e3df;
+    color: var(--danger);
+  }
+  .form-grid {
+    display: grid;
+    gap: var(--space-s);
+  }
+  .form-grid--2 {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  }
+  .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .stats {
+    display: grid;
+    gap: var(--space-s);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  }
+  .stat {
+    padding: var(--space-m);
+    border-radius: var(--radius-m);
+    background: var(--warm-white);
+    box-shadow: var(--shadow-soft);
+  }
+  .stat strong {
+    display: block;
+    font-size: var(--step-3);
+    line-height: 1.1;
+    color: var(--green-900);
+  }
+  .stat span {
+    font-size: var(--step--1);
+    color: var(--wood);
+  }
+  .muted-small {
+    font-size: var(--step--1);
+    color: var(--wood);
+  }
+</style>

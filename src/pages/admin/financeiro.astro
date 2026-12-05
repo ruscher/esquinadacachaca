@@ -1,0 +1,87 @@
+---
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { db } from "../../db";
+import { orders, payments } from "../../db/schema";
+import Admin from "../../layouts/Admin.astro";
+import { guard } from "../../lib/admin";
+import { brasiliaDate, formatMoney } from "../../lib/format";
+
+const user = guard(Astro, "finance");
+if (user instanceof Response) return user;
+
+const PAID = ["CONFIRMED", "RECEIVED", "RECEIVED_IN_CASH"];
+const requested = Astro.url.searchParams.get("ano");
+const year = requested && /^\d{4}$/.test(requested) ? Number(requested) : Number(brasiliaDate().slice(0, 4));
+const from = new Date(`${year}-01-01T00:00:00-03:00`);
+const to = new Date(`${year + 1}-01-01T00:00:00-03:00`);
+
+// Money that actually arrived (confirmed or received), net of refunds, by month in Brasília time.
+const monthly = await db
+  .select({
+    month: sql<string>`to_char(${payments.paidAt} at time zone 'America/Sao_Paulo', 'YYYY-MM')`,
+    kind: orders.kind,
+    gross: sql<number>`sum(${payments.valueCents})::int`,
+    net: sql<number>`sum(coalesce(${payments.netValueCents}, ${payments.valueCents}))::int`,
+    refunded: sql<number>`sum(${payments.refundedCents})::int`,
+    count: sql<number>`count(*)::int`,
+  })
+  .from(payments)
+  .innerJoin(orders, eq(orders.id, payments.orderId))
+  .where(and(inArray(payments.status, [...PAID, "REFUNDED"]), gte(payments.paidAt, from), lt(payments.paidAt, to)))
+  .groupBy(sql`1`, orders.kind)
+  .orderBy(desc(sql`1`));
+
+const months = [...new Set(monthly.map((row) => row.month))];
+const totals = monthly.reduce((sum, row) => ({ gross: sum.gross + row.gross, net: sum.net + row.net, refunded: sum.refunded + row.refunded }), {
+  gross: 0,
+  net: 0,
+  refunded: 0,
+});
+const [pendingValue] = await db
+  .select({ value: sql<number>`coalesce(sum(${payments.valueCents}), 0)::int` })
+  .from(payments)
+  .where(and(eq(payments.status, "PENDING"), eq(payments.deleted, false)));
+const monthLabel = (value: string) =>
+  new Date(`${value}-15T12:00:00-03:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "America/Sao_Paulo" });
+---
+
+<Admin title="Financeiro">
+  <form method="get" class="toolbar">
+    <p class="muted-small">Valores efetivamente pagos pelos clientes (confirmados pelo Asaas), por mês do pagamento. "Líquido" desconta as tarifas do Asaas.</p>
+    <div class="form-actions">
+      <label class="visually-hidden" for="ano">Ano</label>
+      <input id="ano" name="ano" type="number" value={year} min="2026" max="2100" />
+      <button class="button button--small" type="submit">Ver ano</button>
+      <a class="button button--ghost button--small" href={`/admin/financeiro.csv?ano=${year}`}>Exportar CSV</a>
+    </div>
+  </form>
+  <section class="stats">
+    <div class="stat"><strong>{formatMoney(totals.gross)}</strong><span>recebido em {year}</span></div>
+    <div class="stat"><strong>{formatMoney(totals.net)}</strong><span>líquido de tarifas</span></div>
+    <div class="stat"><strong>{formatMoney(totals.refunded)}</strong><span>estornado</span></div>
+    <div class="stat"><strong>{formatMoney(pendingValue?.value ?? 0)}</strong><span>em cobranças abertas</span></div>
+  </section>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Mês</th><th>Origem</th><th class="num">Pagamentos</th><th class="num">Bruto</th><th class="num">Líquido</th><th class="num">Estornado</th></tr></thead>
+      <tbody>
+        {
+          months.length === 0 ? (
+            <tr><td colspan="6">Nenhum pagamento recebido em {year}.</td></tr>
+          ) : (
+            monthly.map((row) => (
+              <tr>
+                <td>{monthLabel(row.month)}</td>
+                <td>{row.kind === "club" ? "Clube" : "Cursos e eventos"}</td>
+                <td class="num">{row.count}</td>
+                <td class="num">{formatMoney(row.gross)}</td>
+                <td class="num">{formatMoney(row.net)}</td>
+                <td class="num">{formatMoney(row.refunded)}</td>
+              </tr>
+            ))
+          )
+        }
+      </tbody>
+    </table>
+  </div>
+</Admin>

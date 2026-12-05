@@ -1,0 +1,197 @@
+---
+import { asc, eq } from "drizzle-orm";
+import { z } from "zod";
+import MediaPicker from "../../../components/admin/MediaPicker.astro";
+import { db } from "../../../db";
+import { galleryItems, media } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { flashFrom, guard, isUuid, redirectWithFlash } from "../../../lib/admin";
+import { audit } from "../../../lib/audit";
+import { purgePublicPages } from "../../../lib/cache";
+import { parseForm } from "../../../lib/forms";
+import { mediaLibrary, PICTURE_COLUMNS, pickedMedia, UploadError } from "../../../lib/media";
+
+const user = guard(Astro, "content");
+if (user instanceof Response) return user;
+const ALBUMS = { espaco: "O espaço", momentos: "Momentos" } as const;
+
+const itemSchema = z.object({
+  id: z.uuid(),
+  caption: z.string().trim().max(200).default(""),
+  sortOrder: z.coerce.number().int().min(0).max(9999),
+  album: z.enum(["espaco", "momentos"]),
+  published: z.literal("on").optional(),
+});
+
+let error: string | null = null;
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const intent = String(form.get("intent") ?? "");
+  if (intent === "add") {
+    try {
+      const mediaId = await pickedMedia(form, "mediaId", user.id, "galeria");
+      const album = String(form.get("album")) === "momentos" ? "momentos" : "espaco";
+      if (!mediaId) throw new UploadError("Escolha ou envie uma fotografia.");
+      await db.insert(galleryItems).values({
+        mediaId,
+        album,
+        caption:
+          String(form.get("caption") ?? "")
+            .trim()
+            .slice(0, 200) || null,
+        sortOrder: 999,
+      });
+      await audit(Astro, "gallery.add", "gallery", mediaId, { album });
+      await purgePublicPages(Astro);
+      return redirectWithFlash("/admin/galeria", "criado");
+    } catch (caught) {
+      if (!(caught instanceof UploadError)) throw caught;
+      error = caught.message;
+    }
+  } else if (intent === "update") {
+    const result = parseForm(form, itemSchema);
+    if (result.ok) {
+      const { id, caption, sortOrder, album, published } = result.data;
+      await db
+        .update(galleryItems)
+        .set({ caption: caption || null, sortOrder, album, published: Boolean(published) })
+        .where(eq(galleryItems.id, id));
+      await purgePublicPages(Astro);
+      return redirectWithFlash("/admin/galeria", "salvo");
+    }
+    error = "Dados inválidos.";
+  } else if (intent === "remove") {
+    const id = String(form.get("id") ?? "");
+    if (isUuid(id)) {
+      await db.delete(galleryItems).where(eq(galleryItems.id, id));
+      await audit(Astro, "gallery.remove", "gallery", id);
+      await purgePublicPages(Astro);
+      return redirectWithFlash("/admin/galeria", "removido");
+    }
+  }
+  Astro.response.status = 422;
+}
+
+const [items, library] = await Promise.all([
+  db
+    .select({ item: galleryItems, picture: PICTURE_COLUMNS })
+    .from(galleryItems)
+    .innerJoin(media, eq(media.id, galleryItems.mediaId))
+    .orderBy(asc(galleryItems.album), asc(galleryItems.sortOrder)),
+  mediaLibrary(),
+]);
+const thumb = (variants: { width: number; webp: string }[]) => [...variants].sort((a, b) => a.width - b.width)[0]?.webp ?? "";
+---
+
+<Admin title="Galeria" flash={error ? { kind: "error", text: error } : flashFrom(Astro.url)}>
+  <form method="post" enctype="multipart/form-data" class="panel form-grid">
+    <h2>Adicionar fotografia</h2>
+    <input type="hidden" name="intent" value="add" />
+    <MediaPicker label="Fotografia" name="mediaId" value={null} library={library} required />
+    <div class="form-grid form-grid--2">
+      <div class="field">
+        <label for="album">Álbum</label>
+        <select id="album" name="album">{Object.entries(ALBUMS).map(([value, label]) => <option value={value}>{label}</option>)}</select>
+      </div>
+      <div class="field">
+        <label for="caption">Legenda <span class="field-hint">(opcional)</span></label>
+        <input id="caption" name="caption" maxlength="200" />
+      </div>
+    </div>
+    <div class="form-actions"><button class="button button--small" type="submit">Adicionar</button></div>
+  </form>
+
+  {
+    (Object.keys(ALBUMS) as (keyof typeof ALBUMS)[]).map((album) => (
+      <section class="panel">
+        <h2>{ALBUMS[album]}</h2>
+        <ul class="items">
+          {items
+            .filter(({ item }) => item.album === album)
+            .map(({ item, picture }) => (
+              <li class="item">
+                <img src={thumb(picture.variants)} alt={picture.alt} width="160" height="120" loading="lazy" />
+                <form method="post" class="item__form">
+                  <input type="hidden" name="intent" value="update" />
+                  <input type="hidden" name="id" value={item.id} />
+                  <label>
+                    Legenda <input name="caption" value={item.caption ?? ""} maxlength="200" placeholder={picture.alt} />
+                  </label>
+                  <label>
+                    Ordem <input name="sortOrder" type="number" value={item.sortOrder} min="0" max="9999" />
+                  </label>
+                  <label>
+                    Álbum
+                    <select name="album">
+                      {Object.entries(ALBUMS).map(([value, label]) => (
+                        <option value={value} selected={value === item.album}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label class="check">
+                    <input type="checkbox" name="published" checked={item.published} /> <span>Visível</span>
+                  </label>
+                  <button class="button button--small" type="submit">Salvar</button>
+                </form>
+                <form method="post">
+                  <input type="hidden" name="intent" value="remove" />
+                  <input type="hidden" name="id" value={item.id} />
+                  <button class="button button--ghost button--small" type="submit">Tirar da galeria</button>
+                </form>
+              </li>
+            ))}
+        </ul>
+      </section>
+    ))
+  }
+</Admin>
+
+<style>
+  .items {
+    display: grid;
+    gap: var(--space-s);
+    padding: 0;
+    list-style: none;
+  }
+  .item {
+    display: grid;
+    grid-template-columns: 160px 1fr;
+    gap: var(--space-s);
+    align-items: start;
+    padding-block-end: var(--space-s);
+    border-block-end: 1px solid var(--cream-200);
+  }
+  .item img {
+    inline-size: 160px;
+    block-size: 120px;
+    object-fit: cover;
+    border-radius: var(--radius-s);
+  }
+  .item__form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: end;
+    font-size: var(--step--1);
+  }
+  .item__form label:not(.check) {
+    display: grid;
+    gap: 0.2rem;
+  }
+  .item__form input:not([type="checkbox"]),
+  .item__form select {
+    min-block-size: 2.4rem;
+    padding: 0.3rem 0.5rem;
+    border: 1px solid var(--cream-200);
+    border-radius: var(--radius-s);
+    background: var(--warm-white);
+  }
+  .item__form input[type="number"] {
+    inline-size: 5rem;
+  }
+  .item > form:last-child {
+    grid-column: 2;
+  }
+</style>

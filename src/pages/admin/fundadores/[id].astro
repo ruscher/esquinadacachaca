@@ -1,0 +1,110 @@
+---
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import Field from "../../../components/admin/Field.astro";
+import MediaPicker from "../../../components/admin/MediaPicker.astro";
+import { db } from "../../../db";
+import { founders } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { guard, isUuid, redirectWithFlash } from "../../../lib/admin";
+import { audit } from "../../../lib/audit";
+import { purgePublicPages } from "../../../lib/cache";
+import { parseForm } from "../../../lib/forms";
+import { mediaLibrary, pickedMedia, UploadError } from "../../../lib/media";
+
+const user = guard(Astro, "content");
+if (user instanceof Response) return user;
+const isNew = Astro.params.id === "novo";
+const existing = isUuid(Astro.params.id) ? await db.query.founders.findFirst({ where: eq(founders.id, Astro.params.id) }) : null;
+if (!isNew && !existing) return Astro.rewrite("/404");
+
+const schema = z.object({
+  name: z.string().trim().min(3).max(120),
+  title: z.string().trim().min(2).max(80),
+  summary: z.string().trim().min(20, "Resumo muito curto.").max(300),
+  biography: z.string().trim().min(40, "Biografia muito curta.").max(8000),
+  instagram: z
+    .string()
+    .trim()
+    .transform((value) => value.replace(/^@/, ""))
+    .pipe(z.string().regex(/^[\w.]{0,30}$/, "Somente o usuário, sem link."))
+    .default(""),
+  sortOrder: z.coerce.number().int().min(0).max(999),
+  published: z.literal("on").optional(),
+});
+
+let values: Record<string, string> = existing
+  ? {
+      name: existing.name,
+      title: existing.title,
+      summary: existing.summary,
+      biography: existing.biography,
+      instagram: existing.instagram ?? "",
+      sortOrder: String(existing.sortOrder),
+      published: existing.published ? "on" : "",
+    }
+  : { sortOrder: "0", published: "on" };
+let errors: Record<string, string> = {};
+let photoId = existing?.photoId ?? null;
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  if (form.get("intent") === "delete" && existing && form.get("confirm") === "on") {
+    await db.delete(founders).where(eq(founders.id, existing.id));
+    await audit(Astro, "founder.delete", "founder", existing.id, { name: existing.name });
+    await purgePublicPages(Astro);
+    return redirectWithFlash("/admin/fundadores", "removido");
+  }
+  const result = parseForm(form, schema);
+  values = result.values;
+  try {
+    photoId = await pickedMedia(form, "photoId", user.id, "fundadores");
+  } catch (error) {
+    if (!(error instanceof UploadError)) throw error;
+    errors.photoId = error.message;
+  }
+  if (result.ok && !errors.photoId) {
+    const row = { ...result.data, instagram: result.data.instagram || null, published: Boolean(result.data.published), photoId };
+    if (existing) {
+      await db.update(founders).set(row).where(eq(founders.id, existing.id));
+      await audit(Astro, "founder.update", "founder", existing.id);
+    } else {
+      const [created] = await db.insert(founders).values(row).returning({ id: founders.id });
+      await audit(Astro, "founder.create", "founder", created?.id ?? null);
+    }
+    await purgePublicPages(Astro);
+    return redirectWithFlash("/admin/fundadores", existing ? "salvo" : "criado");
+  }
+  if (!result.ok) errors = { ...result.errors, ...errors };
+  Astro.response.status = 422;
+}
+const library = await mediaLibrary();
+---
+
+<Admin title={isNew ? "Novo fundador" : `Fundador: ${existing?.name}`}>
+  <p><a href="/admin/fundadores">← Voltar</a></p>
+  <form method="post" enctype="multipart/form-data" class="form-grid panel">
+    <div class="form-grid form-grid--2">
+      <Field label="Nome" name="name" value={values.name} error={errors.name} required />
+      <Field label="Papel" name="title" value={values.title} error={errors.title} required hint="Ex.: Gastronomia e harmonização." />
+    </div>
+    <Field label="Resumo" name="summary" type="textarea" rows={3} value={values.summary} error={errors.summary} required maxlength={300} />
+    <Field label="Biografia" name="biography" type="textarea" rows={12} value={values.biography} error={errors.biography} required hint="Linha em branco separa parágrafos; > no início da linha cria uma citação." />
+    <MediaPicker label="Fotografia" name="photoId" value={photoId} library={library} error={errors.photoId} />
+    <div class="form-grid form-grid--2">
+      <Field label="Instagram" name="instagram" value={values.instagram} error={errors.instagram} />
+      <Field label="Ordem" name="sortOrder" type="number" value={values.sortOrder} error={errors.sortOrder} required />
+    </div>
+    <Field label="Visível no site" name="published" type="checkbox" value={values.published === "on"} />
+    <div class="form-actions"><button class="button" type="submit">Salvar</button></div>
+  </form>
+  {
+    existing && (
+      <form method="post" class="panel">
+        <input type="hidden" name="intent" value="delete" />
+        <label class="check"><input type="checkbox" name="confirm" required /><span>Confirmo a remoção definitiva deste fundador do site.</span></label>
+        <div class="form-actions"><button class="button button--danger button--small" type="submit">Remover</button></div>
+      </form>
+    )
+  }
+</Admin>

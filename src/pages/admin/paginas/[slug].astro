@@ -1,0 +1,90 @@
+---
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import Field from "../../../components/admin/Field.astro";
+import MediaPicker from "../../../components/admin/MediaPicker.astro";
+import { db } from "../../../db";
+import { pages } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { guard, redirectWithFlash } from "../../../lib/admin";
+import { audit } from "../../../lib/audit";
+import { purgePublicPages } from "../../../lib/cache";
+import { parseForm } from "../../../lib/forms";
+import { mediaLibrary, pickedMedia, UploadError } from "../../../lib/media";
+
+const user = guard(Astro, "content");
+if (user instanceof Response) return user;
+const page = await db.query.pages.findFirst({ where: eq(pages.slug, Astro.params.slug ?? "") });
+if (!page) return Astro.rewrite("/404");
+
+const schema = z.object({
+  title: z.string().trim().min(2).max(120),
+  lead: z.string().trim().max(300).default(""),
+  body: z.string().trim().min(20, "O texto está muito curto.").max(60_000),
+  seoDescription: z.string().trim().max(170).default(""),
+  approved: z.literal("on").optional(),
+});
+
+let values: Record<string, string> = { title: page.title, lead: page.lead ?? "", body: page.body, seoDescription: page.seoDescription ?? "" };
+let errors: Record<string, string> = {};
+let coverId = page.coverId;
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const result = parseForm(form, schema);
+  values = result.values;
+  try {
+    coverId = await pickedMedia(form, "coverId", user.id, "paginas");
+  } catch (error) {
+    if (!(error instanceof UploadError)) throw error;
+    errors.coverId = error.message;
+  }
+  if (result.ok && !errors.coverId) {
+    // Only administrators record the client's approval of a legal text.
+    const requiresApproval = user.role === "admin" ? !result.data.approved : page.requiresApproval;
+    await db
+      .update(pages)
+      .set({
+        title: result.data.title,
+        lead: result.data.lead || null,
+        body: result.data.body,
+        seoDescription: result.data.seoDescription || null,
+        coverId,
+        requiresApproval,
+      })
+      .where(eq(pages.slug, page.slug));
+    await audit(Astro, "page.update", "page", page.slug, { requiresApproval });
+    await purgePublicPages(Astro);
+    return redirectWithFlash("/admin/paginas", "salvo");
+  }
+  if (!result.ok) errors = { ...result.errors, ...errors };
+  Astro.response.status = 422;
+}
+const library = await mediaLibrary();
+---
+
+<Admin title={`Página: ${page.title}`}>
+  <p><a href="/admin/paginas">← Voltar às páginas</a> · <a href={`/${page.slug}`} target="_blank">Ver no site</a></p>
+  <form method="post" enctype="multipart/form-data" class="form-grid panel">
+    <Field label="Título" name="title" value={values.title} error={errors.title} required />
+    <Field label="Linha de apoio" name="lead" type="textarea" rows={2} value={values.lead} error={errors.lead} maxlength={300} />
+    <Field
+      label="Texto"
+      name="body"
+      type="textarea"
+      rows={22}
+      value={values.body}
+      error={errors.body}
+      required
+      hint="Linha em branco separa parágrafos. ## Título, ### Subtítulo, - item de lista, > citação, **negrito**, [texto](https://link)."
+    />
+    <MediaPicker label="Imagem de topo" name="coverId" value={coverId} library={library} error={errors.coverId} />
+    <Field label="Descrição para buscadores" name="seoDescription" value={values.seoDescription} maxlength={170} />
+    {
+      user.role === "admin" && (
+        <Field label="Texto aprovado pela responsável pelo estabelecimento" name="approved" type="checkbox" value={!page.requiresApproval} hint="Desmarque se o texto voltar a precisar de revisão." />
+      )
+    }
+    <div class="form-actions"><button class="button" type="submit">Salvar</button></div>
+  </form>
+</Admin>

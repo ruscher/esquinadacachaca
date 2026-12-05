@@ -1,0 +1,80 @@
+---
+interface Props {
+  label: string;
+  name: string;
+  type?: "text" | "email" | "url" | "number" | "textarea" | "datetime-local" | "date" | "select" | "checkbox" | "password";
+  value?: string | number | boolean | null | undefined;
+  options?: { value: string; label: string }[];
+  hint?: string;
+  error?: string | undefined;
+  required?: boolean;
+  rows?: number;
+  maxlength?: number;
+  placeholder?: string;
+}
+
+const { label, name, type = "text", value, options = [], hint, error, required = false, rows = 6, maxlength, placeholder } = Astro.props;
+const id = `field-${name}`;
+const describedBy = [hint ? `${id}-hint` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined;
+const text = value === null || value === undefined || typeof value === "boolean" ? "" : String(value);
+---
+
+{
+  type === "checkbox" ? (
+    <label class="check">
+      <input type="checkbox" name={name} id={id} checked={Boolean(value)} aria-describedby={describedBy} />
+      <span>
+        {label}
+        {hint && (
+          <span id={`${id}-hint`} class="field-hint">
+            {" "}
+            {hint}
+          </span>
+        )}
+      </span>
+    </label>
+  ) : (
+    <div class="field">
+      <label for={id}>
+        {label}
+        {!required && <span class="field-hint"> (opcional)</span>}
+      </label>
+      {type === "textarea" ? (
+        <textarea id={id} name={name} rows={rows} required={required} maxlength={maxlength} placeholder={placeholder} aria-invalid={error ? "true" : undefined} aria-describedby={describedBy}>
+          {text}
+        </textarea>
+      ) : type === "select" ? (
+        <select id={id} name={name} required={required} aria-invalid={error ? "true" : undefined} aria-describedby={describedBy}>
+          {options.map((option) => (
+            <option value={option.value} selected={option.value === text}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          id={id}
+          name={name}
+          type={type}
+          value={text}
+          required={required}
+          maxlength={maxlength}
+          placeholder={placeholder}
+          step={type === "number" ? "any" : undefined}
+          aria-invalid={error ? "true" : undefined}
+          aria-describedby={describedBy}
+        />
+      )}
+      {hint && (
+        <p id={`${id}-hint`} class="field-hint">
+          {hint}
+        </p>
+      )}
+      {error && (
+        <p id={`${id}-error`} class="field-error">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}

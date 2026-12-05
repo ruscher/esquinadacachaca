@@ -1,0 +1,36 @@
+---
+import Admin from "../../../layouts/Admin.astro";
+import { login } from "../../../lib/auth";
+
+const requested = Astro.url.searchParams.get("voltar") ?? "/admin";
+// Only panel paths: the value comes from the URL and drives a redirect.
+const next = /^\/admin(\/[a-z0-9\-/]*)?$/.test(requested) ? requested : "/admin";
+if (Astro.locals.session?.mfaPassed || (Astro.locals.session && !Astro.locals.session.user.totpEnabledAt)) return Astro.redirect(next, 303);
+
+let error: string | null = null;
+let email = "";
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  email = String(form.get("email") ?? "").slice(0, 254);
+  const result = await login(Astro, email, String(form.get("password") ?? "").slice(0, 256));
+  if (result.ok) return Astro.redirect(result.needsTotp ? "/admin/entrar/verificacao" : next, 303);
+  error = result.reason === "throttled" ? "Muitas tentativas. Aguarde 15 minutos e tente novamente." : "E-mail ou senha incorretos.";
+  Astro.response.status = result.reason === "throttled" ? 429 : 401;
+}
+---
+
+<Admin title="Entrar no painel" bare>
+  {error && <p class="notice notice--error" role="alert">{error}</p>}
+  <form method="post" class="form-grid panel">
+    <div class="field">
+      <label for="email">E-mail</label>
+      <input id="email" name="email" type="email" autocomplete="username" required value={email} />
+    </div>
+    <div class="field">
+      <label for="password">Senha</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required />
+    </div>
+    <button class="button" type="submit">Entrar</button>
+    <a class="muted-small" href="/admin/recuperar-senha">Esqueci minha senha</a>
+  </form>
+</Admin>

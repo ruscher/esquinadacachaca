@@ -1,0 +1,150 @@
+---
+import { asc, eq } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "../../../db";
+import { menuCategories, menuItems } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { flashFrom, guard, isUuid, redirectWithFlash } from "../../../lib/admin";
+import { audit } from "../../../lib/audit";
+import { purgePublicPages } from "../../../lib/cache";
+import { formatMoney } from "../../../lib/format";
+import { parseForm } from "../../../lib/forms";
+
+const user = guard(Astro, "content");
+if (user instanceof Response) return user;
+
+const categorySchema = z.object({
+  id: z.union([z.uuid(), z.literal("")]),
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().max(300).default(""),
+  sortOrder: z.coerce.number().int().min(0).max(999),
+});
+
+let error: string | null = null;
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const intent = String(form.get("intent") ?? "");
+  if (intent === "category") {
+    const result = parseForm(form, categorySchema);
+    if (result.ok) {
+      const { id, name, description, sortOrder } = result.data;
+      const row = { name, description: description || null, sortOrder };
+      if (id) await db.update(menuCategories).set(row).where(eq(menuCategories.id, id));
+      else await db.insert(menuCategories).values(row);
+      await audit(Astro, id ? "menu.category.update" : "menu.category.create", "menu_category", id || null);
+      await purgePublicPages(Astro);
+      return redirectWithFlash("/admin/cardapio", "salvo");
+    }
+    error = Object.values(result.errors)[0] ?? "Dados inválidos.";
+  } else if (intent === "delete-category" && form.get("confirm") === "on") {
+    const id = String(form.get("id") ?? "");
+    if (isUuid(id)) {
+      await db.delete(menuCategories).where(eq(menuCategories.id, id));
+      await audit(Astro, "menu.category.delete", "menu_category", id);
+      await purgePublicPages(Astro);
+      return redirectWithFlash("/admin/cardapio", "removido");
+    }
+  }
+  Astro.response.status = 422;
+}
+
+const [categories, items] = await Promise.all([
+  db.select().from(menuCategories).orderBy(asc(menuCategories.sortOrder)),
+  db.select().from(menuItems).orderBy(asc(menuItems.sortOrder)),
+]);
+---
+
+<Admin title="Cardápio" flash={error ? { kind: "error", text: error } : flashFrom(Astro.url)}>
+  <p class="muted-small">O cardápio aparece em <a href="/restaurante#cardapio" target="_blank">/restaurante</a> e na versão para celular em <a href="/cardapio" target="_blank">/cardapio</a> (use este endereço no QR Code das mesas). Preços são opcionais.</p>
+
+  <section class="panel">
+    <h2>Categorias</h2>
+    {
+      categories.map((category) => (
+        <form method="post" class="row">
+          <input type="hidden" name="intent" value="category" />
+          <input type="hidden" name="id" value={category.id} />
+          <label>Nome <input name="name" value={category.name} required maxlength="80" /></label>
+          <label class="row__wide">Descrição <input name="description" value={category.description ?? ""} maxlength="300" /></label>
+          <label>Ordem <input name="sortOrder" type="number" value={category.sortOrder} min="0" max="999" /></label>
+          <button class="button button--small" type="submit">Salvar</button>
+        </form>
+      ))
+    }
+    <form method="post" class="row">
+      <input type="hidden" name="intent" value="category" />
+      <input type="hidden" name="id" value="" />
+      <label>Nova categoria <input name="name" required maxlength="80" placeholder="Ex.: Petiscos" /></label>
+      <label class="row__wide">Descrição <input name="description" maxlength="300" /></label>
+      <label>Ordem <input name="sortOrder" type="number" value={categories.length} min="0" max="999" /></label>
+      <button class="button button--small" type="submit">Adicionar</button>
+    </form>
+  </section>
+
+  {
+    categories.map((category) => {
+      const list = items.filter((item) => item.categoryId === category.id);
+      return (
+        <section class="panel">
+          <div class="toolbar">
+            <h2>{category.name}</h2>
+            <a class="button button--small" href={`/admin/cardapio/novo?categoria=${category.id}`}>Novo prato</a>
+          </div>
+          {list.length === 0 ? (
+            <p class="muted-small">Nenhum item nesta categoria.</p>
+          ) : (
+            <div class="table-wrap">
+              <table class="table">
+                <thead><tr><th>Item</th><th>Harmonização</th><th class="num">Preço</th><th>Disponível</th></tr></thead>
+                <tbody>
+                  {list.map((item) => (
+                    <tr>
+                      <td><a href={`/admin/cardapio/${item.id}`}>{item.name}</a></td>
+                      <td>{item.pairing ?? "—"}</td>
+                      <td class="num">{item.priceCents === null ? "—" : formatMoney(item.priceCents)}</td>
+                      <td>{item.available ? <span class="badge badge--ok">Sim</span> : <span class="badge">Não</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <form method="post" class="row">
+            <input type="hidden" name="intent" value="delete-category" />
+            <input type="hidden" name="id" value={category.id} />
+            <label class="check"><input type="checkbox" name="confirm" required /><span>Excluir a categoria e os itens dela</span></label>
+            <button class="button button--ghost button--small" type="submit">Excluir categoria</button>
+          </form>
+        </section>
+      );
+    })
+  }
+</Admin>
+
+<style>
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: end;
+    font-size: var(--step--1);
+  }
+  .row label:not(.check) {
+    display: grid;
+    gap: 0.2rem;
+  }
+  .row__wide {
+    flex: 1;
+    min-inline-size: 14rem;
+  }
+  .row input:not([type="checkbox"]) {
+    min-block-size: 2.4rem;
+    padding: 0.3rem 0.5rem;
+    border: 1px solid var(--cream-200);
+    border-radius: var(--radius-s);
+    background: var(--warm-white);
+  }
+  .row input[type="number"] {
+    inline-size: 5rem;
+  }
+</style>

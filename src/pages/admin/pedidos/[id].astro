@@ -1,0 +1,278 @@
+---
+import { asc, desc, eq, inArray } from "drizzle-orm";
+import OrderStatus from "../../../components/admin/OrderStatus.astro";
+import { db } from "../../../db";
+import { activities, customers, orders, paymentEvents, payments, refunds } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { flashFrom, guard, isUuid, redirectWithFlash } from "../../../lib/admin";
+import { AsaasRejected, AsaasUnavailable } from "../../../lib/asaas";
+import { audit } from "../../../lib/audit";
+import { can } from "../../../lib/auth";
+import { formatMoney, formatShortDateTime, parseMoney } from "../../../lib/format";
+import { anonymizeCustomer, cancelPendingOrder, cancelSubscription, confirmConflict, OrderActionRefused, refundCharge } from "../../../lib/order-admin";
+import { refreshOrder, sendConfirmation } from "../../../lib/payment-sync";
+
+const user = guard(Astro, "orders");
+if (user instanceof Response) return user;
+if (!isUuid(Astro.params.id)) return Astro.rewrite("/404");
+const orderId = Astro.params.id;
+const load = () => db.query.orders.findFirst({ where: eq(orders.id, orderId) });
+let order = await load();
+if (!order) return Astro.rewrite("/404");
+
+let error: string | null = null;
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const intent = String(form.get("intent") ?? "");
+  try {
+    if (intent === "refresh") {
+      await refreshOrder(order);
+      await audit(Astro, "order.refresh", "order", order.id);
+      return redirectWithFlash(`/admin/pedidos/${order.id}`, "salvo");
+    }
+    if (intent === "resend") {
+      await db.update(orders).set({ confirmationEmailAt: null }).where(eq(orders.id, order.id));
+      const sent = await sendConfirmation(order.id);
+      if (!sent) throw new OrderActionRefused("O envio de e-mails não está configurado (SMTP).");
+      await audit(Astro, "order.resend_confirmation", "order", order.id);
+      return redirectWithFlash(`/admin/pedidos/${order.id}`, "enviado");
+    }
+    if (intent === "cancel" && form.get("confirm") === "on") {
+      await cancelPendingOrder(order.id);
+      await audit(Astro, "order.cancel", "order", order.id);
+      return redirectWithFlash(`/admin/pedidos/${order.id}`, "cancelado");
+    }
+    if (intent === "confirm-conflict") {
+      await confirmConflict(order.id);
+      await audit(Astro, "order.confirm_conflict", "order", order.id);
+      await sendConfirmation(order.id);
+      return redirectWithFlash(`/admin/pedidos/${order.id}`, "salvo");
+    }
+    if (intent === "cancel-subscription" && form.get("confirm") === "on") {
+      await cancelSubscription(order.id);
+      await audit(Astro, "subscription.cancel", "order", order.id);
+      return redirectWithFlash(`/admin/pedidos/${order.id}`, "cancelado");
+    }
+    if (intent === "refund" && can(user.role, "refunds") && form.get("confirm") === "on") {
+      const amount = parseMoney(String(form.get("amount") ?? ""));
+      const reason = String(form.get("reason") ?? "")
+        .trim()
+        .slice(0, 300);
+      const paymentId = String(form.get("paymentId") ?? "");
+      if (amount === null || !isUuid(paymentId) || reason.length < 3) throw new OrderActionRefused("Informe valor, cobrança e motivo do reembolso.");
+      await refundCharge(paymentId, amount, reason, user.id);
+      await audit(Astro, "payment.refund", "order", order.id, { amountCents: amount });
+      return redirectWithFlash(`/admin/pedidos/${order.id}`, "reembolsado");
+    }
+    if (intent === "anonymize" && can(user.role, "users") && form.get("confirm") === "on") {
+      await anonymizeCustomer(order.customerId);
+      await audit(Astro, "customer.anonymize", "customer", order.customerId);
+      return redirectWithFlash(`/admin/pedidos/${order.id}`, "salvo");
+    }
+  } catch (caught) {
+    if (caught instanceof OrderActionRefused) error = caught.message;
+    else if (caught instanceof AsaasUnavailable) error = "O Asaas não respondeu. Tente novamente em instantes.";
+    else if (caught instanceof AsaasRejected) error = caught.message;
+    else throw caught;
+  }
+  order = (await load()) ?? order;
+  Astro.response.status = 422;
+}
+
+const [customer, activity, charges] = await Promise.all([
+  db.query.customers.findFirst({ where: eq(customers.id, order.customerId) }),
+  order.activityId ? db.query.activities.findFirst({ where: eq(activities.id, order.activityId) }) : null,
+  db.select().from(payments).where(eq(payments.orderId, order.id)).orderBy(asc(payments.dueDate)),
+]);
+const resourceIds = [...charges.map((charge) => charge.asaasPaymentId), ...(order.asaasSubscriptionId ? [order.asaasSubscriptionId] : [])];
+const [orderEvents, refundRows] = await Promise.all([
+  resourceIds.length ? db.select().from(paymentEvents).where(inArray(paymentEvents.resourceId, resourceIds)).orderBy(desc(paymentEvents.receivedAt)) : [],
+  charges.length
+    ? db
+        .select()
+        .from(refunds)
+        .where(
+          inArray(
+            refunds.paymentId,
+            charges.map((charge) => charge.id),
+          ),
+        )
+        .orderBy(desc(refunds.createdAt))
+    : [],
+]);
+const paidCharges = charges.filter(
+  (charge) => ["CONFIRMED", "RECEIVED", "RECEIVED_IN_CASH"].includes(charge.status) && charge.valueCents > charge.refundedCents,
+);
+---
+
+<Admin title={`Pedido ${order.code}`} flash={error ? { kind: "error", text: error } : flashFrom(Astro.url)}>
+  <p><a href="/admin/pedidos">← Voltar aos pedidos</a></p>
+  <section class="panel">
+    <div class="toolbar">
+      <h2>{order.description}</h2>
+      <OrderStatus status={order.status} />
+    </div>
+    {order.reviewNote && <p class="notice notice--warning">{order.reviewNote}</p>}
+    <dl class="facts">
+      <div><dt>Valor</dt><dd>{formatMoney(order.amountCents)}{order.kind === "club" && " por mês"}{order.installments > 1 && ` em ${order.installments}x`}</dd></div>
+      <div><dt>Forma</dt><dd>{order.billingType}</dd></div>
+      <div><dt>Criado</dt><dd>{formatShortDateTime(order.createdAt)}</dd></div>
+      {order.holdExpiresAt && <div><dt>Reserva até</dt><dd>{formatShortDateTime(order.holdExpiresAt)}</dd></div>}
+      {order.confirmedAt && <div><dt>Confirmado</dt><dd>{formatShortDateTime(order.confirmedAt)}</dd></div>}
+      <div><dt>E-mail de confirmação</dt><dd>{order.confirmationEmailAt ? formatShortDateTime(order.confirmationEmailAt) : "não enviado"}</dd></div>
+      <div><dt>Termos</dt><dd>versão {order.termsVersion}, aceitos em {formatShortDateTime(order.termsAcceptedAt)}; maioridade declarada</dd></div>
+      {activity && <div><dt>Atividade</dt><dd><a href={`/admin/atividades/${activity.id}`}>{activity.title}</a></dd></div>}
+      {order.asaasSubscriptionId && <div><dt>Assinatura Asaas</dt><dd>{order.asaasSubscriptionId}</dd></div>}
+    </dl>
+    <div class="form-actions">
+      <form method="post"><input type="hidden" name="intent" value="refresh" /><button class="button button--ghost button--small" type="submit">Atualizar com o Asaas</button></form>
+      {order.status === "confirmed" && <form method="post"><input type="hidden" name="intent" value="resend" /><button class="button button--ghost button--small" type="submit">Reenviar confirmação</button></form>}
+      {order.status === "conflict" && <form method="post"><input type="hidden" name="intent" value="confirm-conflict" /><button class="button button--small" type="submit">Liberar vaga extra e confirmar</button></form>}
+    </div>
+  </section>
+
+  {
+    customer && (
+      <section class="panel">
+        <h2>Cliente</h2>
+        <dl class="facts">
+          <div><dt>Nome</dt><dd>{customer.name}</dd></div>
+          <div><dt>E-mail</dt><dd>{customer.email}</dd></div>
+          <div><dt>Telefone</dt><dd>{customer.phone ?? "—"}</dd></div>
+          <div><dt>CPF/CNPJ</dt><dd>{customer.anonymizedAt ? "—" : `${customer.cpfCnpj.slice(0, 3)}••••${customer.cpfCnpj.slice(-2)}`}</dd></div>
+        </dl>
+        {can(user.role, "users") && !customer.anonymizedAt && (
+          <form method="post" class="form-actions">
+            <input type="hidden" name="intent" value="anonymize" />
+            <label class="check"><input type="checkbox" name="confirm" required /><span>Anonimizar os dados pessoais deste cliente (pedido de exclusão LGPD; os registros fiscais são mantidos sem identificação)</span></label>
+            <button class="button button--ghost button--small" type="submit">Anonimizar</button>
+          </form>
+        )}
+      </section>
+    )
+  }
+
+  <section class="panel">
+    <h2>Cobranças no Asaas</h2>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Cobrança</th><th>Vencimento</th><th class="num">Valor</th><th class="num">Líquido</th><th class="num">Estornado</th><th>Situação</th><th>Fatura</th></tr></thead>
+        <tbody>
+          {
+            charges.length === 0 ? (
+              <tr><td colspan="7">Nenhuma cobrança registrada.</td></tr>
+            ) : (
+              charges.map((charge) => (
+                <tr>
+                  <td>{charge.asaasPaymentId}</td>
+                  <td>{charge.dueDate.split("-").reverse().join("/")}</td>
+                  <td class="num">{formatMoney(charge.valueCents)}</td>
+                  <td class="num">{charge.netValueCents === null ? "—" : formatMoney(charge.netValueCents)}</td>
+                  <td class="num">{charge.refundedCents ? formatMoney(charge.refundedCents) : "—"}</td>
+                  <td>{charge.deleted ? "Removida" : charge.status}</td>
+                  <td>{charge.invoiceUrl ? <a href={charge.invoiceUrl} target="_blank" rel="noopener">abrir</a> : "—"}</td>
+                </tr>
+              ))
+            )
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {
+    can(user.role, "refunds") && paidCharges.length > 0 && (
+      <section class="panel">
+        <h2>Reembolso</h2>
+        <form method="post" class="form-grid form-grid--2">
+          <input type="hidden" name="intent" value="refund" />
+          <div class="field">
+            <label for="paymentId">Cobrança</label>
+            <select id="paymentId" name="paymentId">
+              {paidCharges.map((charge) => <option value={charge.id}>{charge.asaasPaymentId}: saldo {formatMoney(charge.valueCents - charge.refundedCents)}</option>)}
+            </select>
+          </div>
+          <div class="field">
+            <label for="amount">Valor a devolver (R$)</label>
+            <input id="amount" name="amount" required placeholder="0,00" />
+          </div>
+          <div class="field">
+            <label for="reason">Motivo</label>
+            <input id="reason" name="reason" required maxlength="300" />
+          </div>
+          <label class="check"><input type="checkbox" name="confirm" required /><span>Confirmo o reembolso. A operação é feita no Asaas e não pode ser desfeita.</span></label>
+          <div class="form-actions"><button class="button button--danger button--small" type="submit">Solicitar reembolso</button></div>
+        </form>
+      </section>
+    )
+  }
+
+  {
+    order.status === "pending" && (
+      <form method="post" class="panel">
+        <input type="hidden" name="intent" value="cancel" />
+        <label class="check"><input type="checkbox" name="confirm" required /><span>Cancelar este pedido e remover a cobrança aberta no Asaas.</span></label>
+        <div class="form-actions"><button class="button button--danger button--small" type="submit">Cancelar pedido</button></div>
+      </form>
+    )
+  }
+  {
+    order.kind === "club" && order.status === "confirmed" && (
+      <form method="post" class="panel">
+        <input type="hidden" name="intent" value="cancel-subscription" />
+        <label class="check"><input type="checkbox" name="confirm" required /><span>Encerrar a assinatura do Clube (o Asaas deixa de gerar cobranças).</span></label>
+        <div class="form-actions"><button class="button button--danger button--small" type="submit">Encerrar assinatura</button></div>
+      </form>
+    )
+  }
+
+  {
+    refundRows.length > 0 && (
+      <section class="panel">
+        <h2>Reembolsos solicitados</h2>
+        <ul>
+          {refundRows.map((refund) => (
+            <li>{formatShortDateTime(refund.createdAt)}: {formatMoney(refund.amountCents)}, {refund.reason}</li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+
+  <section class="panel">
+    <h2>Notificações recebidas do Asaas</h2>
+    {
+      orderEvents.length === 0 ? (
+        <p class="muted-small">Nenhuma notificação para este pedido.</p>
+      ) : (
+        <ul class="events">
+          {orderEvents.map((event) => (
+            <li>
+              {formatShortDateTime(event.receivedAt)}: {event.event} {event.processedAt ? "(processada)" : `(pendente, ${event.attempts} tentativa(s)${event.lastError ? `: ${event.lastError}` : ""})`}
+            </li>
+          ))}
+        </ul>
+      )
+    }
+  </section>
+</Admin>
+
+<style>
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 0.75rem 1.5rem;
+  }
+  .facts dt {
+    font-size: var(--step--1);
+    color: var(--wood);
+  }
+  .facts dd {
+    font-weight: 600;
+  }
+  .events {
+    display: grid;
+    gap: 0.3rem;
+    font-size: var(--step--1);
+  }
+</style>
