@@ -49,7 +49,8 @@ export const paymentSchema = z.object({
     .int()
     .min(15)
     .max(24 * 60),
-  boletoHoldDays: z.number().int().min(1).max(10),
+  // Covers boleto clearing: up to 3 business days, plus a weekend.
+  boletoHoldDays: z.number().int().min(5).max(10),
 });
 
 export const homeSchema = z.object({

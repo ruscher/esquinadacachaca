@@ -88,7 +88,9 @@ const listSchema = <T extends z.ZodType>(item: T) => z.object({ data: z.array(it
 export type BillingType = "PIX" | "CREDIT_CARD" | "BOLETO";
 
 export async function createCustomer(input: { name: string; cpfCnpj: string; email: string; mobilePhone?: string | undefined; externalReference: string }) {
-  return request("POST", "/customers", z.object({ id: z.string() }), { ...input, notificationDisabled: false });
+  // Asaas e-mails go to the customer record, which the first buyer of a CPF
+  // defines; the site sends its own messages to each order's contact instead.
+  return request("POST", "/customers", z.object({ id: z.string() }), { ...input, notificationDisabled: true });
 }
 
 export async function createPayment(input: {

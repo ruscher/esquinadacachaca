@@ -28,7 +28,8 @@ const openCharge =
   charges.filter((charge) => !charge.deleted && !PAID_STATUSES.has(charge.status)).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0] ?? null;
 
 let pix: Awaited<ReturnType<typeof pixQrCode>> | null = null;
-if (order.status === "pending" && order.billingType === "PIX" && openCharge) {
+const holdOpen = !order.holdExpiresAt || order.holdExpiresAt > new Date();
+if (order.status === "pending" && holdOpen && order.billingType === "PIX" && openCharge) {
   try {
     pix = await pixQrCode(openCharge.asaasPaymentId);
   } catch (error) {
@@ -67,7 +68,7 @@ const status = STATUS[order.status];
       <h1 class="heading-xl">{status.title}</h1>
       <p class:list={["order__status", `order__status--${status.tone}`]} role="status" data-order-status={order.status}>{status.text}</p>
       {gatewayDown && <p class="notice notice--warning">Não conseguimos consultar o sistema de pagamento agora. As informações podem estar desatualizadas.</p>}
-      {order.reviewNote && order.status === "conflict" && <p class="notice notice--warning">{order.reviewNote}</p>}
+      {order.status === "pending" && !openCharge && !gatewayDown && <p class="notice notice--warning">Estamos confirmando a cobrança com o sistema de pagamento. Atualize esta página em alguns minutos.</p>}
 
       <dl class="order__summary">
         <div>
@@ -119,7 +120,7 @@ const status = STATUS[order.status];
       }
 
       {
-        order.status === "pending" && openCharge?.invoiceUrl && (
+        order.status === "pending" && holdOpen && openCharge?.invoiceUrl && (
           <a class="button" href={openCharge.invoiceUrl} rel="noopener">
             {order.billingType === "PIX" ? "Abrir a fatura no Asaas" : "Concluir o pagamento"} <Icon name="arrow" />
           </a>

@@ -50,7 +50,7 @@ export const CLUB = {
   ],
 };
 
-export const PAYMENTS = { pix: true, creditCard: true, boleto: false, holdMinutes: 60, boletoHoldDays: 3 };
+export const PAYMENTS = { pix: true, creditCard: true, boleto: false, holdMinutes: 60, boletoHoldDays: 5 };
 
 export const COURSES = {
   agendaNotice: "Fique atento à nossa agenda de cursos exclusivos.",

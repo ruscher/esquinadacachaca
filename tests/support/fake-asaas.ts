@@ -102,7 +102,11 @@ export async function startFakeAsaas(port = 0): Promise<FakeAsaas> {
       }
     }
 
-    let match: RegExpMatchArray | null;
+    let match: RegExpMatchArray | null = null;
+    const at = (pattern: RegExp) => {
+      match = path.match(pattern);
+      return match !== null;
+    };
     if (method === "POST" && path === "/customers") {
       if (typeof body.cpfCnpj !== "string" || body.cpfCnpj.length < 11)
         return send(400, { errors: [{ code: "invalid_cpfCnpj", description: "CPF/CNPJ inválido" }] });
@@ -127,8 +131,8 @@ export async function startFakeAsaas(port = 0): Promise<FakeAsaas> {
       const reference = url.searchParams.get("externalReference");
       return send(200, { data: [...payments.values()].filter((payment) => payment.externalReference === reference) });
     }
-    if ((match = path.match(/^\/payments\/([\w]+)$/))) {
-      const payment = payments.get(match[1] ?? "");
+    if (at(/^\/payments\/([\w]+)$/)) {
+      const payment = payments.get(match?.[1] ?? "");
       if (!payment) return send(404, { errors: [{ code: "not_found", description: "Cobrança não encontrada" }] });
       if (method === "GET") return send(200, payment);
       if (method === "DELETE") {
@@ -137,8 +141,8 @@ export async function startFakeAsaas(port = 0): Promise<FakeAsaas> {
         return send(200, { deleted: true, id: payment.id });
       }
     }
-    if (method === "GET" && (match = path.match(/^\/payments\/([\w]+)\/pixQrCode$/))) {
-      const payment = payments.get(match[1] ?? "");
+    if (method === "GET" && at(/^\/payments\/([\w]+)\/pixQrCode$/)) {
+      const payment = payments.get(match?.[1] ?? "");
       if (!payment) return send(404, { errors: [{ code: "not_found" }] });
       return send(200, {
         encodedImage: "iVBORw0KGgo=",
@@ -146,8 +150,8 @@ export async function startFakeAsaas(port = 0): Promise<FakeAsaas> {
         expirationDate: `${payment.dueDate} 23:59:59`,
       });
     }
-    if (method === "POST" && (match = path.match(/^\/payments\/([\w]+)\/refund$/))) {
-      const payment = payments.get(match[1] ?? "");
+    if (method === "POST" && at(/^\/payments\/([\w]+)\/refund$/)) {
+      const payment = payments.get(match?.[1] ?? "");
       if (!payment || !["CONFIRMED", "RECEIVED"].includes(payment.status))
         return send(400, { errors: [{ code: "invalid_action", description: "Cobrança não pode ser estornada" }] });
       const value = typeof body.value === "number" ? body.value : payment.value;
@@ -181,11 +185,11 @@ export async function startFakeAsaas(port = 0): Promise<FakeAsaas> {
       const reference = url.searchParams.get("externalReference");
       return send(200, { data: [...subscriptions.values()].filter((subscription) => subscription.externalReference === reference) });
     }
-    if (method === "GET" && (match = path.match(/^\/subscriptions\/([\w]+)\/payments$/))) {
+    if (method === "GET" && at(/^\/subscriptions\/([\w]+)\/payments$/)) {
       return send(200, { data: [...payments.values()].filter((payment) => payment.subscription === match?.[1]) });
     }
-    if (method === "DELETE" && (match = path.match(/^\/subscriptions\/([\w]+)$/))) {
-      const subscription = subscriptions.get(match[1] ?? "");
+    if (method === "DELETE" && at(/^\/subscriptions\/([\w]+)$/)) {
+      const subscription = subscriptions.get(match?.[1] ?? "");
       if (!subscription) return send(404, { errors: [{ code: "not_found" }] });
       subscription.deleted = true;
       subscription.status = "INACTIVE";
@@ -193,16 +197,16 @@ export async function startFakeAsaas(port = 0): Promise<FakeAsaas> {
     }
 
     // Test controls.
-    if (method === "POST" && (match = path.match(/^\/__pay\/([\w]+)$/))) {
-      const payment = payments.get(match[1] ?? "");
+    if (method === "POST" && at(/^\/__pay\/([\w]+)$/)) {
+      const payment = payments.get(match?.[1] ?? "");
       if (!payment) return send(404, {});
       payment.status = String(body.status ?? "RECEIVED");
       payment.paymentDate = today();
       payment.confirmedDate = today();
       return send(200, payment);
     }
-    if (method === "POST" && (match = path.match(/^\/__status\/([\w]+)$/))) {
-      const payment = payments.get(match[1] ?? "");
+    if (method === "POST" && at(/^\/__status\/([\w]+)$/)) {
+      const payment = payments.get(match?.[1] ?? "");
       if (!payment) return send(404, {});
       payment.status = String(body.status);
       return send(200, payment);

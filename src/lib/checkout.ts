@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import { activities, customers, orders, payments } from "../db/schema";
@@ -108,15 +108,18 @@ export class CheckoutRefused extends Error {}
 
 export type CheckoutResult = { code: string; token: string; redirect: string | null };
 
-async function upsertCustomer(executor: Pick<typeof db, "insert">, input: CheckoutInput) {
-  const [customer] = await executor
-    .insert(customers)
-    .values({ name: input.name, email: input.email, cpfCnpj: input.taxId, phone: input.phone })
-    .onConflictDoUpdate({ target: customers.cpfCnpj, set: { name: input.name, email: input.email, phone: input.phone, updatedAt: new Date() } })
-    .returning();
-  if (!customer) throw new Error("Customer upsert returned no row");
+/**
+ * The customer record is created once per CPF/CNPJ and never rewritten from a
+ * form: anyone can type a CPF, so each order keeps its own contact instead.
+ */
+async function findOrCreateCustomer(executor: Pick<typeof db, "insert" | "select">, input: CheckoutInput) {
+  await executor.insert(customers).values({ name: input.name, email: input.email, cpfCnpj: input.taxId, phone: input.phone }).onConflictDoNothing();
+  const [customer] = await executor.select().from(customers).where(eq(customers.cpfCnpj, input.taxId));
+  if (!customer) throw new Error("Customer insert returned no row");
   return customer;
 }
+
+const orderContact = (input: CheckoutInput) => ({ contactName: input.name, contactEmail: input.email, contactPhone: input.phone });
 
 async function ensureAsaasCustomer(customer: typeof customers.$inferSelect): Promise<string> {
   if (customer.asaasCustomerId) return customer.asaasCustomerId;
@@ -154,10 +157,22 @@ export async function recordPayment(orderId: string, payment: AsaasPayment): Pro
     refundedCents: (payment.refunds ?? []).filter((refund) => refund.status !== "CANCELLED").reduce((sum, refund) => sum + refund.value, 0),
     deleted: payment.deleted,
   };
+  // Two processors may fetch the same charge at different moments: an older
+  // snapshot never takes a paid or refunded charge back, nor lowers refunds.
+  const settled = sql`${payments.status} in ('CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH', 'REFUNDED') and excluded.status in ('PENDING', 'OVERDUE', 'AWAITING_RISK_ANALYSIS')`;
   await db
     .insert(payments)
     .values(values)
-    .onConflictDoUpdate({ target: payments.asaasPaymentId, set: { ...values, updatedAt: new Date() } });
+    .onConflictDoUpdate({
+      target: payments.asaasPaymentId,
+      set: {
+        ...values,
+        status: sql`case when ${settled} then ${payments.status} else excluded.status end`,
+        paidAt: sql`coalesce(excluded.paid_at, ${payments.paidAt})`,
+        refundedCents: sql`greatest(excluded.refunded_cents, ${payments.refundedCents})`,
+        updatedAt: new Date(),
+      },
+    });
 }
 
 /** Ends an order whose charge could not be created, releasing its seat. */
@@ -189,7 +204,15 @@ export async function startActivityCheckout(activityId: string, input: CheckoutI
     if (activity.capacity !== null && (await seatsTaken(tx, activity.id, now)) >= activity.capacity) {
       throw new CheckoutRefused("As vagas se esgotaram.");
     }
-    const customer = await upsertCustomer(tx, input);
+    const customer = await findOrCreateCustomer(tx, input);
+    const [openHold] = await tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(eq(orders.activityId, activity.id), eq(orders.customerId, customer.id), eq(orders.status, "pending"), gt(orders.holdExpiresAt, now)));
+    if (openHold)
+      throw new CheckoutRefused(
+        "Já existe uma reserva em aberto para este CPF/CNPJ nesta atividade. Conclua o pagamento pelo link recebido ou aguarde o prazo.",
+      );
     const [created] = await tx
       .insert(orders)
       .values({
@@ -198,6 +221,7 @@ export async function startActivityCheckout(activityId: string, input: CheckoutI
         kind: "activity",
         activityId: activity.id,
         description: activity.title,
+        ...orderContact(input),
         amountCents: activity.priceCents,
         installments: input.installments,
         billingType: input.billingType,
@@ -219,7 +243,8 @@ export async function startActivityCheckout(activityId: string, input: CheckoutI
       customer: asaasCustomer,
       billingType: input.billingType,
       valueCents: order.amountCents,
-      dueDate: brasiliaDate(input.billingType === "BOLETO" ? 2 : 0),
+      // Pix and card fall due on the day the hold ends, so OVERDUE never precedes it.
+      dueDate: input.billingType === "BOLETO" ? brasiliaDate(2) : brasiliaDate(0, order.holdExpiresAt ?? new Date()),
       description: `${order.description} (pedido ${order.code})`,
       externalReference: order.id,
       installments: order.installments,
@@ -239,8 +264,11 @@ export async function startActivityCheckout(activityId: string, input: CheckoutI
         await recordPayment(order.id, found);
         return { code: order.code, token, redirect: input.billingType === "PIX" ? null : (found.invoiceUrl ?? null) };
       }
-      // Unknown: the order stays pending and the payment cron reconciles or expires it.
-      if (existing === null) throw new CheckoutRefused("O sistema de pagamento não respondeu. Seu pedido foi registrado; tente novamente em alguns minutos.");
+      // Unknown outcome: the order stays pending; its page shows the charge once
+      // the cron finds it, or the cancellation if it never existed.
+      if (existing === null) return { code: order.code, token, redirect: null };
+      await abandon(order.id, "O Asaas não respondeu ao criar a cobrança");
+      throw new CheckoutRefused("O sistema de pagamento não respondeu. Tente novamente em alguns minutos.");
     }
     await abandon(order.id, error instanceof AsaasRejected ? error.message : "Falha ao criar a cobrança");
     if (error instanceof AsaasRejected) throw new CheckoutRefused("O sistema de pagamento recusou os dados. Confira o CPF/CNPJ, o e-mail e o celular.");
@@ -258,7 +286,7 @@ export async function startClubCheckout(input: CheckoutInput, origin: string): P
   const now = new Date();
 
   const order = await db.transaction(async (tx) => {
-    const customer = await upsertCustomer(tx, input);
+    const customer = await findOrCreateCustomer(tx, input);
     const [created] = await tx
       .insert(orders)
       .values({
@@ -266,6 +294,7 @@ export async function startClubCheckout(input: CheckoutInput, origin: string): P
         customerId: customer.id,
         kind: "club",
         description: "Clube Esquina da Cachaça (assinatura mensal)",
+        ...orderContact(input),
         amountCents: club.priceCents,
         billingType: input.billingType,
         accessTokenHash: sha256(token),
@@ -301,9 +330,8 @@ export async function startClubCheckout(input: CheckoutInput, origin: string): P
     if (first) await recordPayment(order.id, first);
     return { code: order.code, token, redirect: input.billingType === "PIX" || !first ? null : (first.invoiceUrl ?? null) };
   } catch (error) {
-    if (error instanceof AsaasUnavailable) {
-      throw new CheckoutRefused("O sistema de pagamento não respondeu. Seu pedido foi registrado; tente novamente em alguns minutos.");
-    }
+    // Unknown outcome: the payment cron looks the subscription up by this order.
+    if (error instanceof AsaasUnavailable) return { code: order.code, token, redirect: null };
     await abandon(order.id, error instanceof AsaasRejected ? error.message : "Falha ao criar a assinatura");
     if (error instanceof AsaasRejected) throw new CheckoutRefused("O sistema de pagamento recusou os dados. Confira o CPF/CNPJ, o e-mail e o celular.");
     throw error;

@@ -16,26 +16,27 @@ const { title, flash = null, bare = false } = Astro.props;
 const user = Astro.locals.session?.user ?? null;
 const path = Astro.url.pathname;
 
-const NAV: { href: string; label: string; permission: Permission | null }[] = [
+// An item shows when the role has any of its permissions (null: everyone).
+const NAV: { href: string; label: string; permission: Permission[] | null }[] = [
   { href: "/admin", label: "Painel", permission: null },
-  { href: "/admin/pedidos", label: "Pedidos e inscrições", permission: "orders" },
-  { href: "/admin/clientes", label: "Clientes", permission: "orders" },
-  { href: "/admin/financeiro", label: "Financeiro", permission: "finance" },
-  { href: "/admin/atividades", label: "Cursos e eventos", permission: "activities" },
-  { href: "/admin/mensagens", label: "Mensagens", permission: "messages" },
-  { href: "/admin/noticias", label: "Pingou Notícia", permission: "content" },
-  { href: "/admin/paginas", label: "Páginas", permission: "content" },
-  { href: "/admin/fundadores", label: "Fundadores", permission: "content" },
-  { href: "/admin/parceiros", label: "Parceiros", permission: "content" },
-  { href: "/admin/cardapio", label: "Cardápio", permission: "content" },
-  { href: "/admin/galeria", label: "Galeria", permission: "content" },
-  { href: "/admin/midia", label: "Fotografias", permission: "content" },
-  { href: "/admin/newsletter", label: "Newsletter", permission: "messages" },
-  { href: "/admin/configuracoes", label: "Configurações", permission: "content" },
-  { href: "/admin/usuarios", label: "Usuários", permission: "users" },
-  { href: "/admin/auditoria", label: "Auditoria", permission: "audit" },
+  { href: "/admin/pedidos", label: "Pedidos e inscrições", permission: ["orders"] },
+  { href: "/admin/clientes", label: "Clientes", permission: ["orders"] },
+  { href: "/admin/financeiro", label: "Financeiro", permission: ["finance"] },
+  { href: "/admin/atividades", label: "Cursos e eventos", permission: ["activities"] },
+  { href: "/admin/mensagens", label: "Mensagens", permission: ["messages"] },
+  { href: "/admin/noticias", label: "Pingou Notícia", permission: ["content"] },
+  { href: "/admin/paginas", label: "Páginas", permission: ["content"] },
+  { href: "/admin/fundadores", label: "Fundadores", permission: ["content"] },
+  { href: "/admin/parceiros", label: "Parceiros", permission: ["content"] },
+  { href: "/admin/cardapio", label: "Cardápio", permission: ["content"] },
+  { href: "/admin/galeria", label: "Galeria", permission: ["content"] },
+  { href: "/admin/midia", label: "Fotografias", permission: ["content"] },
+  { href: "/admin/newsletter", label: "Newsletter", permission: ["messages"] },
+  { href: "/admin/configuracoes", label: "Configurações", permission: ["content", "finance"] },
+  { href: "/admin/usuarios", label: "Usuários", permission: ["users"] },
+  { href: "/admin/auditoria", label: "Auditoria", permission: ["audit"] },
 ];
-const items = user ? NAV.filter((item) => item.permission === null || can(user.role, item.permission)) : [];
+const items = user ? NAV.filter((item) => item.permission === null || item.permission.some((permission) => can(user.role, permission))) : [];
 const isCurrent = (href: string) => (href === "/admin" ? path === "/admin" : path === href || path.startsWith(`${href}/`));
 ---
 

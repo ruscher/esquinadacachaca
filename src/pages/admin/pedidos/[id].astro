@@ -30,7 +30,7 @@ if (Astro.request.method === "POST") {
       await audit(Astro, "order.refresh", "order", order.id);
       return redirectWithFlash(`/admin/pedidos/${order.id}`, "salvo");
     }
-    if (intent === "resend") {
+    if (intent === "resend" && order.status === "confirmed") {
       await db.update(orders).set({ confirmationEmailAt: null }).where(eq(orders.id, order.id));
       const sent = await sendConfirmation(order.id);
       if (!sent) throw new OrderActionRefused("O envio de e-mails não está configurado (SMTP).");
@@ -60,7 +60,7 @@ if (Astro.request.method === "POST") {
         .slice(0, 300);
       const paymentId = String(form.get("paymentId") ?? "");
       if (amount === null || !isUuid(paymentId) || reason.length < 3) throw new OrderActionRefused("Informe valor, cobrança e motivo do reembolso.");
-      await refundCharge(paymentId, amount, reason, user.id);
+      await refundCharge(order.id, paymentId, amount, reason, user.id);
       await audit(Astro, "payment.refund", "order", order.id, { amountCents: amount });
       return redirectWithFlash(`/admin/pedidos/${order.id}`, "reembolsado");
     }

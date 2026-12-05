@@ -10,18 +10,30 @@ import { formValues } from "../../lib/forms";
 import { mediaLibrary } from "../../lib/media";
 import { clubSchema, coursesSchema, getSetting, homeSchema, paymentSchema, saveSetting, siteSchema } from "../../lib/settings";
 
-const user = guard(Astro, "content");
+const user = guard(Astro, null);
 if (user instanceof Response) return user;
+// Texts belong to content roles; prices and payment methods to finance roles.
+const canContent = can(user.role, "content");
 const canPayments = can(user.role, "finance");
+if (!canContent && !canPayments) return new Response("Você não tem permissão para acessar esta área.", { status: 403 });
 
 const TABS = [
-  { key: "site", label: "Contato e endereço" },
-  { key: "inicio", label: "Página inicial" },
-  { key: "clube", label: "Clube" },
-  { key: "cursos", label: "Cursos" },
-  ...(canPayments ? [{ key: "pagamentos", label: "Pagamentos" }] : []),
+  ...(canContent
+    ? [
+        { key: "site", label: "Contato e endereço" },
+        { key: "inicio", label: "Página inicial" },
+        { key: "cursos", label: "Cursos" },
+      ]
+    : []),
+  ...(canPayments
+    ? [
+        { key: "clube", label: "Clube" },
+        { key: "pagamentos", label: "Pagamentos" },
+      ]
+    : []),
 ];
-const tab = TABS.some((item) => item.key === Astro.url.searchParams.get("aba")) ? (Astro.url.searchParams.get("aba") as string) : "site";
+const requestedTab = Astro.url.searchParams.get("aba");
+const tab = TABS.find((item) => item.key === requestedTab)?.key ?? TABS[0]?.key ?? "site";
 
 /** "a | b" lines to pairs; blank lines ignored. */
 const pairs = (text: string) =>
@@ -39,7 +51,7 @@ let errors: string[] = [];
 if (Astro.request.method === "POST") {
   const values = formValues(await Astro.request.formData());
   let parsed: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } } = { success: false };
-  if (tab === "site") {
+  if (tab === "site" && canContent) {
     const candidate = {
       ...values,
       latitude: Number(values.latitude),
@@ -49,10 +61,10 @@ if (Astro.request.method === "POST") {
     };
     parsed = siteSchema.safeParse(candidate);
     if (parsed.success) await saveSetting("site", siteSchema.parse(candidate));
-  } else if (tab === "inicio") {
+  } else if (tab === "inicio" && canContent) {
     parsed = homeSchema.safeParse(values);
     if (parsed.success) await saveSetting("home", homeSchema.parse(values));
-  } else if (tab === "clube") {
+  } else if (tab === "clube" && canPayments) {
     const candidate = {
       enabled: values.enabled === "on",
       priceCents: parseMoney(values.price ?? "") ?? -1,
@@ -63,7 +75,7 @@ if (Astro.request.method === "POST") {
     };
     parsed = clubSchema.safeParse(candidate);
     if (parsed.success) await saveSetting("club", clubSchema.parse(candidate));
-  } else if (tab === "cursos") {
+  } else if (tab === "cursos" && canContent) {
     const candidate = {
       agendaNotice: values.agendaNotice,
       intro: values.intro,

@@ -1,10 +1,10 @@
 import { SESSION_SECRET } from "astro:env/server";
 import type { APIContext, AstroCookieSetOptions } from "astro";
-import { and, eq, gt, lt, ne, or } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne, or } from "drizzle-orm";
 import { db } from "../db";
 import { sessions, users } from "../db/schema";
 import { hashPassword, randomToken, sha256, unseal, verifyPassword, verifyTotp } from "./crypto";
-import { allowHit, clearHits } from "./rate-limit";
+import { allowHit, clearHits, isLimited } from "./rate-limit";
 
 export type Role = (typeof users.$inferSelect)["role"];
 export type Permission = "content" | "activities" | "messages" | "orders" | "finance" | "refunds" | "users" | "audit";
@@ -51,14 +51,18 @@ export type LoginResult = { ok: true; needsTotp: boolean } | { ok: false; reason
 
 export async function login(context: APIContext, emailInput: string, password: string): Promise<LoginResult> {
   const email = normalizeEmail(emailInput);
+  // Per IP every attempt counts; per account only failures, so a stranger who
+  // knows an e-mail cannot lock its owner out with cheap requests.
   const ipAllowed = await allowHit("login-ip", context.clientAddress, 30, 15 * 60);
-  const emailAllowed = await allowHit("login-email", email, 6, 15 * 60);
-  if (!ipAllowed || !emailAllowed) return { ok: false, reason: "throttled" };
+  if (!ipAllowed || (await isLimited("login-email", email, 10, 15 * 60))) return { ok: false, reason: "throttled" };
 
   const user = await db.query.users.findFirst({ where: eq(users.email, email) });
   dummyHash ??= hashPassword(randomToken());
   const valid = await verifyPassword(password, user?.passwordHash ?? (await dummyHash));
-  if (!user || !valid || !user.active) return { ok: false, reason: "invalid" };
+  if (!user || !valid || !user.active) {
+    await allowHit("login-email", email, 10, 15 * 60);
+    return { ok: false, reason: "invalid" };
+  }
 
   await clearHits("login-email", email);
   await createSession(context, user.id, false);
@@ -106,8 +110,14 @@ export async function passTotp(context: APIContext, session: ActiveSession, code
   const user = await db.query.users.findFirst({ where: eq(users.id, session.user.id) });
   if (!user?.totpSecret) return "invalid";
   const step = verifyTotp(unseal(user.totpSecret, SESSION_SECRET), code);
-  if (step === null || (user.totpLastStep !== null && step <= user.totpLastStep)) return "invalid";
-  await db.update(users).set({ totpLastStep: step }).where(eq(users.id, user.id));
+  if (step === null) return "invalid";
+  // Claims the step atomically: two requests with the same code cannot both pass.
+  const [claimed] = await db
+    .update(users)
+    .set({ totpLastStep: step })
+    .where(and(eq(users.id, user.id), or(isNull(users.totpLastStep), lt(users.totpLastStep, step))))
+    .returning({ id: users.id });
+  if (!claimed) return "invalid";
   // A fresh session id after the second factor prevents fixation of the half-authenticated one.
   await db.delete(sessions).where(eq(sessions.id, session.id));
   await createSession(context, user.id, true);

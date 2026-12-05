@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
-import { activities, customers, orders, paymentEvents, payments } from "../db/schema";
+import { activities, orders, paymentEvents, payments } from "../db/schema";
 import {
   type AsaasPayment,
   AsaasRejected,
@@ -12,6 +12,7 @@ import {
   PAID_STATUSES,
   paymentsByReference,
   subscriptionPayments,
+  subscriptionsByReference,
 } from "./asaas";
 import { recordPayment } from "./checkout";
 import { formatMoney } from "./format";
@@ -36,6 +37,18 @@ async function findOrder(payment: AsaasPayment): Promise<Order | null> {
   return known ? ((await db.query.orders.findFirst({ where: eq(orders.id, known.orderId) })) ?? null) : null;
 }
 
+/** Adds a note for the team without erasing earlier ones (repeated deliveries add nothing). */
+function appendNote(current: string | null, note: string | undefined): string | null {
+  if (!note || current?.includes(note)) return current;
+  return current ? `${current}\n${note}` : note;
+}
+
+/** A charge pays the order only for its amount (or one installment share of it). */
+function amountMatches(order: Order, valueCents: number): boolean {
+  if (order.installments > 1) return Math.abs(valueCents * order.installments - order.amountCents) <= order.installments;
+  return valueCents === order.amountCents;
+}
+
 /**
  * Brings an order in line with the current state of one of its charges. It is
  * idempotent and depends only on that state, never on event order: replays,
@@ -48,7 +61,7 @@ export async function applyPayment(payment: AsaasPayment): Promise<Transition> {
 
   const transition = await db.transaction(async (tx) => {
     // Lock order: activity before order, as the checkout does, so the two never deadlock.
-    if (order.activityId) await tx.select({ id: activities.id }).from(activities).where(eq(activities.id, order.activityId)).for("update");
+    const [activity] = order.activityId ? await tx.select().from(activities).where(eq(activities.id, order.activityId)).for("update") : [];
     const [current] = await tx.select().from(orders).where(eq(orders.id, order.id)).for("update");
     if (!current) return null;
     const now = new Date();
@@ -56,35 +69,56 @@ export async function applyPayment(payment: AsaasPayment): Promise<Transition> {
     let to: Order["status"] = current.status;
     let note: string | undefined;
 
-    if (paid && ["pending", "expired", "cancelled"].includes(current.status)) {
-      const holdValid = current.status === "pending" && (!current.holdExpiresAt || current.holdExpiresAt > now);
-      if (current.kind === "club" || holdValid) {
-        to = "confirmed";
-      } else {
-        const [activity] = current.activityId ? await tx.select().from(activities).where(eq(activities.id, current.activityId)) : [];
-        const taken = activity?.capacity ? await seatsTaken(tx, activity.id, now) : 0;
-        const seatFree = !activity?.capacity || taken < activity.capacity;
-        to = seatFree ? "confirmed" : "conflict";
-        note = seatFree
-          ? "Pagamento recebido após o prazo de reserva; havia vaga e a inscrição foi confirmada."
-          : "Pagamento recebido após o prazo de reserva e sem vagas: reembolsar ou ampliar as vagas.";
+    if (paid && !amountMatches(current, payment.value)) {
+      note = `Cobrança ${payment.id} paga com valor diferente do pedido: conferir.`;
+      if (current.status === "pending") to = "conflict";
+    } else if (paid && current.kind === "club") {
+      // A cancelled membership stays cancelled; a late first payment after expiry needs a person.
+      if (current.status === "pending") to = "confirmed";
+      else if (current.status === "expired") {
+        to = "conflict";
+        note = "Primeira mensalidade paga depois da adesão expirar: reativar a assinatura ou reembolsar.";
       }
-    } else if (payment.status === "REFUNDED" && current.kind === "activity" && ["confirmed", "conflict"].includes(current.status)) {
-      to = "refunded";
+    } else if (paid && ["pending", "expired", "cancelled"].includes(current.status)) {
+      const holdValid = current.status === "pending" && (!current.holdExpiresAt || current.holdExpiresAt > now);
+      const activityLive = activity && activity.status !== "cancelled" && (!activity.startsAt || activity.startsAt > now);
+      const seatFree = holdValid || !activity?.capacity || (await seatsTaken(tx, activity.id, now)) < activity.capacity;
+      if (!activityLive) {
+        to = "conflict";
+        note = "Pagamento recebido para atividade cancelada ou já iniciada: reembolsar ou oferecer outra data.";
+      } else if (seatFree) {
+        to = "confirmed";
+        if (!holdValid) note = "Pagamento recebido após o prazo de reserva; havia vaga e a inscrição foi confirmada.";
+      } else {
+        to = "conflict";
+        note = "Pagamento recebido após o prazo de reserva e sem vagas: reembolsar ou ampliar as vagas.";
+      }
+    } else if (payment.status === "REFUNDED") {
+      // The order is refunded only when every live charge is (installments are separate charges).
+      const charges = await tx
+        .select({ status: payments.status })
+        .from(payments)
+        .where(and(eq(payments.orderId, current.id), eq(payments.deleted, false)));
+      if (charges.every((charge) => charge.status === "REFUNDED") && ["confirmed", "conflict"].includes(current.status)) to = "refunded";
+      else note = `Cobrança ${payment.id} estornada.`;
     } else if ((payment.status === "OVERDUE" || payment.deleted) && current.status === "pending") {
-      to = current.kind === "club" ? "expired" : payment.deleted ? "cancelled" : "expired";
+      // A charge can fall due before its hold ends (boleto); the hold decides.
+      if (payment.deleted || !current.holdExpiresAt || current.holdExpiresAt <= now) to = payment.deleted ? "cancelled" : "expired";
+    } else if (payment.status === "OVERDUE" && current.kind === "club" && current.status === "confirmed") {
+      note = `Mensalidade com vencimento em ${payment.dueDate.split("-").reverse().join("/")} em atraso.`;
     } else if (payment.status.startsWith("CHARGEBACK") || payment.status === "AWAITING_CHARGEBACK_REVERSAL") {
       note = `Contestação no cartão (${payment.status}).`;
     }
 
-    if (to === current.status && !note) return null;
+    const reviewNote = appendNote(current.reviewNote, note);
+    if (to === current.status && reviewNote === current.reviewNote) return null;
     await tx
       .update(orders)
       .set({
         status: to,
-        reviewNote: note ?? current.reviewNote,
+        reviewNote,
         confirmedAt: to === "confirmed" ? (current.confirmedAt ?? now) : current.confirmedAt,
-        closedAt: ["expired", "cancelled", "refunded"].includes(to) ? now : null,
+        closedAt: ["expired", "cancelled", "refunded"].includes(to) ? (current.closedAt ?? now) : null,
       })
       .where(eq(orders.id, current.id));
     return { orderId: current.id, from: current.status, to, note };
@@ -107,14 +141,13 @@ async function endSubscription(order: Order): Promise<void> {
 /** Confirmation e-mail; a missing SMTP setup leaves `confirmationEmailAt` empty for the panel to show. */
 export async function sendConfirmation(orderId: string): Promise<boolean> {
   const [row] = await db
-    .select({ order: orders, customer: customers, activity: activities })
+    .select({ order: orders, activity: activities })
     .from(orders)
-    .innerJoin(customers, eq(customers.id, orders.customerId))
     .leftJoin(activities, eq(activities.id, orders.activityId))
     .where(eq(orders.id, orderId));
   if (!row || row.order.confirmationEmailAt) return false;
-  const { order, customer, activity } = row;
-  const firstName = customer.name.split(" ")[0] ?? customer.name;
+  const { order, activity } = row;
+  const firstName = order.contactName.split(" ")[0] ?? order.contactName;
   const paragraphs =
     order.kind === "club"
       ? [
@@ -131,7 +164,7 @@ export async function sendConfirmation(orderId: string): Promise<boolean> {
           "Leve um documento com foto: atividades com bebidas alcoólicas são exclusivas para maiores de 18 anos.",
         ];
   try {
-    await sendMail({ to: customer.email, subject: `Confirmado: ${order.description}`, paragraphs });
+    await sendMail({ to: order.contactEmail, subject: `Confirmado: ${order.description}`, paragraphs });
   } catch (error) {
     if (error instanceof MailNotConfigured) return false;
     throw error;
@@ -197,6 +230,7 @@ export async function processEvent(asaasEventId: string): Promise<void> {
 /* ---------- Scheduled reconciliation ---------- */
 
 const MAX_EVENT_ATTEMPTS = 12;
+const BOLETO_CLEARING_DAYS = 5;
 
 /** Runs one reconciliation step; a gateway failure skips it until the next run. */
 async function gatewayStep(step: () => Promise<void>): Promise<boolean> {
@@ -209,47 +243,78 @@ async function gatewayStep(step: () => Promise<void>): Promise<boolean> {
   }
 }
 
+/** The order's charges as the gateway sees them now (looked up by order when none was recorded). */
+async function liveCharges(order: Order): Promise<AsaasPayment[]> {
+  if (order.kind === "club") {
+    let subscriptionId = order.asaasSubscriptionId;
+    if (!subscriptionId) {
+      subscriptionId = (await subscriptionsByReference(order.id)).find((subscription) => !subscription.deleted)?.id ?? null;
+      if (subscriptionId) await db.update(orders).set({ asaasSubscriptionId: subscriptionId }).where(eq(orders.id, order.id));
+    }
+    return subscriptionId ? subscriptionPayments(subscriptionId) : [];
+  }
+  const recorded = await db.select({ id: payments.asaasPaymentId }).from(payments).where(eq(payments.orderId, order.id));
+  if (recorded.length === 0) return paymentsByReference(order.id);
+  return Promise.all(recorded.map((charge) => getPayment(charge.id)));
+}
+
 /**
- * Run by the cron endpoint: retries failed events, closes expired holds (and
- * their charges, so a late payment cannot arrive) and settles orders whose
- * charge creation had an unknown outcome.
+ * Closes a pending activity order whose hold ended: a charge that was paid in
+ * the meantime confirms it (or flags it); otherwise every open charge is
+ * deleted at the gateway first, so no late payment can arrive.
  */
-export async function reconcilePayments(now = new Date()): Promise<{ events: number; expired: number; settled: number }> {
+export async function closeLapsedOrder(order: Order, now = new Date()): Promise<void> {
+  const charges = await liveCharges(order);
+  const paid = charges.find((charge) => PAID_STATUSES.has(charge.status) && !charge.deleted);
+  if (paid) {
+    await applyPayment(paid);
+    return;
+  }
+  for (const charge of charges) {
+    await recordPayment(order.id, charge);
+    if (!charge.deleted) await deletePayment(charge.id);
+  }
+  await db
+    .update(orders)
+    .set({ status: "expired", closedAt: now })
+    .where(and(eq(orders.id, order.id), eq(orders.status, "pending")));
+}
+
+/**
+ * Run by the cron endpoint: retries failed events, closes expired holds, settles
+ * orders whose charge creation had an unknown outcome and ends Clube sign-ups
+ * never paid. One failing order is logged and skipped, never the whole run.
+ */
+export async function reconcilePayments(now = new Date()) {
+  const result = { events: 0, expired: 0, settled: 0, failed: 0 };
+  const guarded = async (orderId: string, step: () => Promise<void>): Promise<boolean> => {
+    try {
+      return await gatewayStep(step);
+    } catch (error) {
+      result.failed += 1;
+      console.error(`Payment reconciliation failed for order ${orderId}: ${(error as Error).message}`);
+      return false;
+    }
+  };
+
   const pendingEvents = await db
     .select({ asaasEventId: paymentEvents.asaasEventId })
     .from(paymentEvents)
     .where(and(isNull(paymentEvents.processedAt), lt(paymentEvents.attempts, MAX_EVENT_ATTEMPTS)))
-    .orderBy(asc(paymentEvents.receivedAt))
+    .orderBy(asc(paymentEvents.attempts), asc(paymentEvents.receivedAt))
     .limit(50);
-  for (const event of pendingEvents) await processEvent(event.asaasEventId);
+  for (const event of pendingEvents) {
+    if (await guarded(event.asaasEventId, () => processEvent(event.asaasEventId))) result.events += 1;
+  }
 
   const lapsed = await db
     .select()
     .from(orders)
     .where(and(eq(orders.status, "pending"), eq(orders.kind, "activity"), lt(orders.holdExpiresAt, now)))
+    .orderBy(asc(orders.holdExpiresAt))
     .limit(50);
-  let expired = 0;
   for (const order of lapsed) {
-    let paid = false;
-    const closed = await gatewayStep(async () => {
-      const charges = await db.select().from(payments).where(eq(payments.orderId, order.id));
-      for (const charge of charges) {
-        const fresh = await getPayment(charge.asaasPaymentId);
-        if (PAID_STATUSES.has(fresh.status)) {
-          await applyPayment(fresh);
-          paid = true;
-        } else if (!fresh.deleted) {
-          await deletePayment(fresh.id);
-        }
-      }
-    });
-    if (closed && !paid) {
-      await db
-        .update(orders)
-        .set({ status: "expired", closedAt: now })
-        .where(and(eq(orders.id, order.id), eq(orders.status, "pending")));
-      expired += 1;
-    }
+    if (await guarded(order.id, () => closeLapsedOrder(order, now))) result.expired += 1;
   }
 
   // Charge creation with an unknown outcome leaves a pending order without payments.
@@ -258,46 +323,63 @@ export async function reconcilePayments(now = new Date()): Promise<{ events: num
     .from(orders)
     .leftJoin(payments, eq(payments.orderId, orders.id))
     .where(and(eq(orders.status, "pending"), isNull(payments.id), lt(orders.createdAt, new Date(now.getTime() - 10 * 60_000))))
+    .orderBy(asc(orders.createdAt))
     .limit(20);
-  let settled = 0;
   for (const { order } of orphans) {
-    const done = await gatewayStep(async () => {
-      const found = order.asaasSubscriptionId ? await subscriptionPayments(order.asaasSubscriptionId) : await paymentsByReference(order.id);
-      const live = found.filter((payment) => !payment.deleted);
+    const done = await guarded(order.id, async () => {
+      const live = (await liveCharges(order)).filter((payment) => !payment.deleted);
       for (const payment of live) await applyPayment(payment);
       if (live.length === 0) {
         await db
           .update(orders)
-          .set({ status: "cancelled", closedAt: now, reviewNote: "Cobrança não criada no Asaas." })
+          .set({ status: "cancelled", closedAt: now, reviewNote: appendNote(order.reviewNote, "Cobrança não criada no Asaas.") })
           .where(and(eq(orders.id, order.id), eq(orders.status, "pending")));
       }
     });
-    if (done) settled += 1;
+    if (done) result.settled += 1;
   }
 
-  // Club sign-ups whose first charge was never paid within 3 days.
+  // Clube sign-ups whose first charge was not paid within 3 days (boletos get their clearing time).
   const staleClub = await db
     .select()
     .from(orders)
     .where(and(eq(orders.kind, "club"), eq(orders.status, "pending"), lt(orders.createdAt, new Date(now.getTime() - 3 * 86_400_000))))
+    .orderBy(asc(orders.createdAt))
     .limit(20);
   for (const order of staleClub) {
-    await db
-      .update(orders)
-      .set({ status: "expired", closedAt: now })
-      .where(and(eq(orders.id, order.id), eq(orders.status, "pending")));
-    if (order.asaasSubscriptionId) await endSubscription(order);
+    await guarded(order.id, async () => {
+      const charges = await liveCharges(order);
+      const paid = charges.find((charge) => PAID_STATUSES.has(charge.status) && !charge.deleted);
+      if (paid) {
+        await applyPayment(paid);
+        return;
+      }
+      const boletoClearing = charges.some(
+        (charge) =>
+          charge.billingType === "BOLETO" &&
+          !charge.deleted &&
+          new Date(`${charge.dueDate}T23:59:59-03:00`).getTime() + BOLETO_CLEARING_DAYS * 86_400_000 > now.getTime(),
+      );
+      if (boletoClearing) return;
+      const [expired] = await db
+        .update(orders)
+        .set({ status: "expired", closedAt: now })
+        .where(and(eq(orders.id, order.id), eq(orders.status, "pending")))
+        .returning();
+      if (expired?.asaasSubscriptionId) await endSubscription(expired);
+      result.expired += 1;
+    });
   }
 
   await db.execute(sql`delete from rate_limits where window_start < now() - interval '1 day'`);
-  return { events: pendingEvents.length, expired: expired + staleClub.length, settled };
+  return result;
 }
 
 /** Refreshes one order from the gateway, used when its customer opens the order page. */
-export async function refreshOrder(order: Order): Promise<void> {
-  const charges = await db.select().from(payments).where(eq(payments.orderId, order.id));
-  for (const charge of charges) {
-    if (PAID_STATUSES.has(charge.status) || charge.deleted) continue;
-    await applyPayment(await getPayment(charge.asaasPaymentId));
+export async function refreshOrder(order: Order, now = new Date()): Promise<void> {
+  if (order.kind === "activity" && order.holdExpiresAt && order.holdExpiresAt <= now) {
+    await closeLapsedOrder(order, now);
+    return;
   }
+  for (const charge of await liveCharges(order)) await applyPayment(charge);
 }

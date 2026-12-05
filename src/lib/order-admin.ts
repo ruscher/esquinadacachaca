@@ -1,6 +1,6 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../db";
-import { customers, orders, payments, refunds } from "../db/schema";
+import { contactMessages, customers, newsletterSubscriptions, orders, payments, refunds } from "../db/schema";
 import { AsaasRejected, deletePayment, deleteSubscription, getPayment, PAID_STATUSES, refundPayment } from "./asaas";
 import { randomToken } from "./crypto";
 import { applyPayment } from "./payment-sync";
@@ -31,23 +31,36 @@ export async function cancelPendingOrder(orderId: string): Promise<void> {
 }
 
 /**
- * Asks Asaas to refund a received charge (full or partial). The order changes
- * state when Asaas reports the refund, through the same path as webhooks.
+ * Asks Asaas to refund a received charge (full or partial). The request is
+ * recorded under a row lock before the call, so a double submit cannot refund
+ * twice; the order changes state when Asaas reports the refund.
  */
-export async function refundCharge(paymentId: string, amountCents: number, reason: string, userId: string): Promise<void> {
-  const charge = await db.query.payments.findFirst({ where: eq(payments.id, paymentId) });
-  if (!charge || !PAID_STATUSES.has(charge.status)) throw new OrderActionRefused("Esta cobrança não está paga.");
-  const refundable = charge.valueCents - charge.refundedCents;
-  if (amountCents <= 0 || amountCents > refundable)
-    throw new OrderActionRefused(`O valor deve estar entre R$ 0,01 e o saldo de ${(refundable / 100).toFixed(2)}.`);
+export async function refundCharge(orderId: string, paymentId: string, amountCents: number, reason: string, userId: string): Promise<void> {
+  const reservation = await db.transaction(async (tx) => {
+    const [charge] = await tx.select().from(payments).where(eq(payments.id, paymentId)).for("update");
+    if (!charge || charge.orderId !== orderId) throw new OrderActionRefused("Esta cobrança não pertence ao pedido.");
+    if (!PAID_STATUSES.has(charge.status)) throw new OrderActionRefused("Esta cobrança não está paga.");
+    const [requested] = await tx
+      .select({ total: sql<number>`coalesce(sum(${refunds.amountCents}), 0)::int` })
+      .from(refunds)
+      .where(eq(refunds.paymentId, charge.id));
+    const refundable = charge.valueCents - Math.max(charge.refundedCents, requested?.total ?? 0);
+    if (amountCents <= 0 || amountCents > refundable)
+      throw new OrderActionRefused(`O valor deve estar entre R$ 0,01 e o saldo de ${(refundable / 100).toFixed(2)}.`);
+    const [row] = await tx.insert(refunds).values({ paymentId: charge.id, amountCents, reason, requestedBy: userId }).returning({ id: refunds.id });
+    return { refundId: row?.id ?? "", asaasPaymentId: charge.asaasPaymentId };
+  });
   let updated: Awaited<ReturnType<typeof refundPayment>>;
   try {
-    updated = await refundPayment(charge.asaasPaymentId, amountCents, reason);
+    updated = await refundPayment(reservation.asaasPaymentId, amountCents, reason);
   } catch (error) {
-    if (error instanceof AsaasRejected) throw new OrderActionRefused(`O Asaas recusou o estorno: ${error.errors.map((item) => item.description).join("; ")}`);
+    // Refused for certain: release the reservation. Unknown (timeout): keep it, so no second refund is sent blindly.
+    if (error instanceof AsaasRejected) {
+      await db.delete(refunds).where(eq(refunds.id, reservation.refundId));
+      throw new OrderActionRefused(`O Asaas recusou o estorno: ${error.errors.map((item) => item.description).join("; ")}`);
+    }
     throw error;
   }
-  await db.insert(refunds).values({ paymentId: charge.id, amountCents, reason, requestedBy: userId });
   await applyPayment(updated);
 }
 
@@ -72,7 +85,9 @@ export async function cancelSubscription(orderId: string): Promise<void> {
 
 /**
  * LGPD erasure for a customer without open obligations. Orders and payments
- * are kept (fiscal records) but no longer identify the person.
+ * are kept (fiscal records) but no longer identify the person; messages and
+ * newsletter rows from the same addresses are deleted. The copy Asaas holds
+ * as payment institution is outside this system (see docs/12).
  */
 export async function anonymizeCustomer(customerId: string): Promise<void> {
   const open = await db.query.orders.findFirst({ where: and(eq(orders.customerId, customerId), inArray(orders.status, ["pending", "conflict"])) });
@@ -81,8 +96,22 @@ export async function anonymizeCustomer(customerId: string): Promise<void> {
     where: and(eq(orders.customerId, customerId), eq(orders.kind, "club"), eq(orders.status, "confirmed")),
   });
   if (activeClub) throw new OrderActionRefused("O cliente tem assinatura ativa do Clube; cancele-a antes.");
-  await db
-    .update(customers)
-    .set({ name: "Cliente anonimizado", email: "anonimizado@invalid", phone: null, cpfCnpj: `ANON-${randomToken(12)}`, anonymizedAt: new Date() })
-    .where(eq(customers.id, customerId));
+  const customer = await db.query.customers.findFirst({ where: eq(customers.id, customerId) });
+  if (!customer) return;
+  const emails = [
+    customer.email,
+    ...(await db.select({ email: orders.contactEmail }).from(orders).where(eq(orders.customerId, customerId))).map((row) => row.email),
+  ];
+  await db.transaction(async (tx) => {
+    await tx
+      .update(customers)
+      .set({ name: "Cliente anonimizado", email: "anonimizado@invalid", phone: null, cpfCnpj: `ANON-${randomToken(12)}`, anonymizedAt: new Date() })
+      .where(eq(customers.id, customerId));
+    await tx
+      .update(orders)
+      .set({ contactName: "Cliente anonimizado", contactEmail: "anonimizado@invalid", contactPhone: null })
+      .where(eq(orders.customerId, customerId));
+    await tx.delete(contactMessages).where(inArray(contactMessages.email, emails));
+    await tx.delete(newsletterSubscriptions).where(inArray(newsletterSubscriptions.email, emails));
+  });
 }

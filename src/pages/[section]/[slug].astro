@@ -36,7 +36,9 @@ let formError: string | null = null;
 
 if (Astro.request.method === "POST" && state === "open" && online) {
   const form = await Astro.request.formData();
-  if (!(await allowHit("checkout", Astro.clientAddress, 10, 600))) {
+  // Holds are free until paid: cap how many seats one address can hold per activity.
+  const allowed = (await allowHit("checkout", Astro.clientAddress, 10, 600)) && (await allowHit(`hold:${activity.id}`, Astro.clientAddress, 3, 86_400));
+  if (!allowed) {
     formError = "Muitas tentativas em pouco tempo. Aguarde alguns minutos.";
     values = Object.fromEntries([...form].filter((entry): entry is [string, string] => typeof entry[1] === "string"));
   } else {

@@ -64,7 +64,7 @@ test("client-requested content is in place", async ({ page }) => {
 
   for (const path of ["/", "/a-esquina", "/cursos", "/clube", "/restaurante"]) {
     await page.goto(path);
-    const text = await page.locator("body").innerText();
+    const text = (await page.locator("body").textContent()) ?? "";
     expect(text, path).not.toMatch(/dia do cachaceiro/i);
     expect(text, path).not.toMatch(/R\$\s*350/);
     expect(text, path).not.toMatch(/abertura dia 13/i);

@@ -267,6 +267,11 @@ export const orders = pgTable(
     kind: orderKind().notNull(),
     activityId: uuid("activity_id").references(() => activities.id, { onDelete: "restrict" }),
     description: text().notNull(),
+    // Contact given with this order: confirmations go here, and a later form
+    // with the same CPF never rewrites who an earlier order belongs to.
+    contactName: text("contact_name").notNull(),
+    contactEmail: text("contact_email").notNull(),
+    contactPhone: text("contact_phone"),
     amountCents: integer("amount_cents").notNull(),
     installments: integer().notNull().default(1),
     billingType: billingType("billing_type").notNull(),

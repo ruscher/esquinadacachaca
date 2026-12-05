@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { db } from "../../src/db";
-import { activities, orders, paymentEvents, payments, users } from "../../src/db/schema";
+import { activities, customers, orders, paymentEvents, payments, users } from "../../src/db/schema";
 import { type CheckoutInput, CheckoutRefused, checkoutSchema, startActivityCheckout, startClubCheckout } from "../../src/lib/checkout";
 import { parseForm } from "../../src/lib/forms";
 import { refundCharge } from "../../src/lib/order-admin";
@@ -135,6 +135,25 @@ describe("checkout", () => {
     await expect(startActivityCheckout(second.id, buyer({ billingType: "PIX", installments: 3 }), ORIGIN)).rejects.toThrow(/cartão/);
   });
 
+  test("one buyer cannot hold two seats of the same activity", async () => {
+    const activity = await openActivity({ capacity: 5 });
+    const person = buyer();
+    await startActivityCheckout(activity.id, person, ORIGIN);
+    await expect(startActivityCheckout(activity.id, { ...person, email: "outro@example.com" }, ORIGIN)).rejects.toThrow(/reserva em aberto/);
+  });
+
+  test("a later form with the same CPF does not take over earlier orders", async () => {
+    const activity = await openActivity();
+    const victim = buyer({ email: "vitima@example.com" });
+    const first = await startActivityCheckout(activity.id, victim, ORIGIN);
+    const other = await openActivity();
+    await startActivityCheckout(other.id, { ...victim, email: "atacante@example.com", name: "Atacante" }, ORIGIN);
+    const order = await orderByCode(first.code);
+    expect(order.contactEmail).toBe("vitima@example.com");
+    const customer = await db.query.customers.findFirst({ where: eq(customers.id, order.customerId) });
+    expect(customer?.email).toBe("vitima@example.com");
+  });
+
   test("card checkout redirects to the hosted Asaas invoice", async () => {
     const activity = await openActivity();
     const result = await startActivityCheckout(activity.id, buyer({ billingType: "CREDIT_CARD" }), ORIGIN);
@@ -145,7 +164,8 @@ describe("checkout", () => {
     const activity = await openActivity({ capacity: 1 });
     // Both the charge request and the follow-up lookup fail: the outcome is unknown.
     gateway.failNext(2);
-    await expect(startActivityCheckout(activity.id, buyer(), ORIGIN)).rejects.toThrow(/não respondeu/);
+    const uncertain = await startActivityCheckout(activity.id, buyer(), ORIGIN);
+    expect(uncertain).toMatchObject({ code: expect.stringMatching(/^EC-/), redirect: null });
     const [pending] = await db.select().from(orders).where(eq(orders.activityId, activity.id));
     expect(pending?.status).toBe("pending");
 
@@ -241,6 +261,23 @@ describe("payment state", () => {
     expect(transition?.to).toBe("confirmed");
   });
 
+  test("payment for a cancelled activity is flagged, not confirmed", async () => {
+    const activity = await openActivity();
+    const { code } = await startActivityCheckout(activity.id, buyer(), ORIGIN);
+    const order = await orderByCode(code);
+    await db.update(activities).set({ status: "cancelled" }).where(eq(activities.id, activity.id));
+    const transition = await pay((await chargeOf(order.id)).asaasPaymentId);
+    expect(transition?.to).toBe("conflict");
+  });
+
+  test("an overdue charge inside its hold keeps the order pending", async () => {
+    const activity = await openActivity();
+    const { code } = await startActivityCheckout(activity.id, buyer(), ORIGIN);
+    const order = await orderByCode(code);
+    await pay((await chargeOf(order.id)).asaasPaymentId, "OVERDUE");
+    expect((await orderByCode(code)).status).toBe("pending");
+  });
+
   test("a full refund marks the registration refunded", async () => {
     const activity = await openActivity();
     const { code } = await startActivityCheckout(activity.id, buyer(), ORIGIN);
@@ -248,8 +285,13 @@ describe("payment state", () => {
     const charge = await chargeOf(order.id);
     await pay(charge.asaasPaymentId);
     const paid = await chargeOf(order.id);
-    await expect(refundCharge(paid.id, paid.valueCents + 1, "acima do saldo", staffId)).rejects.toThrow(/saldo/);
-    await refundCharge(paid.id, paid.valueCents, "Desistência no prazo legal", staffId);
+    await expect(refundCharge(order.id, paid.id, paid.valueCents + 1, "acima do saldo", staffId)).rejects.toThrow(/saldo/);
+    const doubleClick = await Promise.allSettled([
+      refundCharge(order.id, paid.id, paid.valueCents, "Desistência no prazo legal", staffId),
+      refundCharge(order.id, paid.id, paid.valueCents, "Desistência no prazo legal", staffId),
+    ]);
+    expect(doubleClick.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(1);
+    expect(gateway.payments.get(charge.asaasPaymentId)?.refunds).toHaveLength(1);
     expect((await orderByCode(code)).status).toBe("refunded");
   });
 
@@ -262,6 +304,12 @@ describe("payment state", () => {
     expect(charge.valueCents).toBe(8_900);
     const transition = await pay(charge.asaasPaymentId);
     expect(transition?.to).toBe("confirmed");
+
+    // A cancelled membership never comes back when an old payment event is replayed.
+    await db.update(orders).set({ status: "cancelled" }).where(eq(orders.id, order.id));
+    const replay = await pay(charge.asaasPaymentId);
+    expect(replay).toBeNull();
+    expect((await orderByCode(code)).status).toBe("cancelled");
   });
 });
 
