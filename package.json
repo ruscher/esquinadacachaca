@@ -12,13 +12,14 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "test": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "astro build && playwright test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "node --env-file-if-exists=.env database/seed.ts",
     "admin:create": "node --env-file-if-exists=.env database/create-admin.ts",
     "photos": "python3 -I scripts/process_photos.py",
-    "brand": "python3 -I scripts/extract_brand.py"
+    "brand": "python3 -I scripts/extract_brand.py",
+    "serve:build": "node --env-file-if-exists=.env scripts/serve-build.mjs"
   },
   "dependencies": {
     "@astrojs/vercel": "^11.0.22",

@@ -21,12 +21,14 @@ export default defineConfig({
       directives: [
         "default-src 'self'",
         "img-src 'self' data: blob: https://*.public.blob.vercel-storage.com",
-        "font-src 'self'",
+        // Vite inlines the smallest Manrope subsets as data: URLs.
+        "font-src 'self' data:",
         "connect-src 'self'",
         "frame-src https://www.openstreetmap.org",
         "form-action 'self' https://*.asaas.com",
         "base-uri 'self'",
         "object-src 'none'",
+        "frame-ancestors 'none'",
       ],
     },
   },

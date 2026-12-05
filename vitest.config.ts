@@ -1,8 +1,8 @@
 import { getViteConfig } from "astro/config";
+import { TEST_DATABASE_URL } from "./tests/support/databases";
 
 // Integration tests use their own database and the fake Asaas gateway
 // (tests/support/fake-asaas.ts) on a fixed local port.
-export const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://esquina:esquina-dev@127.0.0.1:54339/esquina_test";
 export const FAKE_ASAAS_PORT = 39871;
 
 // astro:env resolves from process.env (over .env files) when the config loads,
