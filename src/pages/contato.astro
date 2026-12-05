@@ -150,6 +150,7 @@ const describedBy = (field: string) => (errors[field] ? `${field}-error` : undef
 <style>
   .contact {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-xl);
   }
   @media (min-width: 950px) {
@@ -178,6 +179,8 @@ const describedBy = (field: string) => (errors[field] ? `${field}-error` : undef
   }
   .channel span {
     display: grid;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
     color: var(--ink);
   }
   .contact__form {

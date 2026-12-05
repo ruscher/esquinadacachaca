@@ -17,6 +17,7 @@ Object.assign(process.env, {
   CRON_SECRET: "test-cron-secret",
   SMTP_HOST: "",
   BLOB_READ_WRITE_TOKEN: "",
+  UPLOAD_DIR: `${process.env.TMPDIR ?? "/tmp"}/esquina-test-uploads`,
 });
 
 export default getViteConfig({

@@ -86,11 +86,16 @@ const TIERS = [
     background: var(--cream);
   }
   .partners--extra_premium .partner {
-    grid-template-columns: minmax(10rem, 16rem) 1fr;
+    grid-template-columns: minmax(0, 1fr);
     align-items: center;
     background: var(--warm-white);
     border: 1px solid var(--cream-200);
     border-block-start: 3px solid var(--copper);
+  }
+  @media (min-width: 640px) {
+    .partners--extra_premium .partner {
+      grid-template-columns: minmax(10rem, 16rem) 1fr;
+    }
   }
   .partner__logo {
     display: grid;

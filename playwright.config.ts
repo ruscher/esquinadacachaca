@@ -6,6 +6,7 @@ import { E2E_DATABASE_URL } from "./tests/support/databases";
 export const E2E_PORT = 4331;
 export const E2E_FAKE_ASAAS_PORT = 39872;
 export const E2E_WEBHOOK_TOKEN = "e2e-webhook-token-0123456789abcdef012345";
+export const E2E_SESSION_SECRET = "e2e-session-secret-with-at-least-32-characters";
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -28,7 +29,7 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         DATABASE_URL: E2E_DATABASE_URL,
-        SESSION_SECRET: "e2e-session-secret-with-at-least-32-characters",
+        SESSION_SECRET: E2E_SESSION_SECRET,
         ASAAS_API_KEY: "test-key",
         ASAAS_ENVIRONMENT: "sandbox",
         ASAAS_BASE_URL: `http://127.0.0.1:${E2E_FAKE_ASAAS_PORT}/v3`,
