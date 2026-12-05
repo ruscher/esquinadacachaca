@@ -100,8 +100,8 @@ const [categories, items] = await Promise.all([
                   {list.map((item) => (
                     <tr>
                       <td><a href={`/admin/cardapio/${item.id}`}>{item.name}</a></td>
-                      <td>{item.pairing ?? "—"}</td>
-                      <td class="num">{item.priceCents === null ? "—" : formatMoney(item.priceCents)}</td>
+                      <td>{item.pairing ?? "–"}</td>
+                      <td class="num">{item.priceCents === null ? "–" : formatMoney(item.priceCents)}</td>
                       <td>{item.available ? <span class="badge badge--ok">Sim</span> : <span class="badge">Não</span>}</td>
                     </tr>
                   ))}

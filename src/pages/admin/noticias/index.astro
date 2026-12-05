@@ -29,7 +29,7 @@ const now = new Date();
           rows.map(({ post, category }) => (
             <tr>
               <td><a href={`/admin/noticias/${post.id}`}>{post.title}</a></td>
-              <td>{category ?? "—"}</td>
+              <td>{category ?? "–"}</td>
               <td>
                 {!post.publishedAt ? (
                   <span class="badge">Rascunho</span>
@@ -39,7 +39,7 @@ const now = new Date();
                   <span class="badge badge--ok">Publicada</span>
                 )}
               </td>
-              <td>{post.publishedAt ? formatShortDateTime(post.publishedAt) : "—"}</td>
+              <td>{post.publishedAt ? formatShortDateTime(post.publishedAt) : "–"}</td>
             </tr>
           ))
         }

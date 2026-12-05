@@ -44,7 +44,7 @@ const STATUS = {
                 <td><a href={`/admin/atividades/${activity.id}`}>{activity.title}</a></td>
                 <td>{TYPE[activity.type]}</td>
                 <td>{activity.startsAt ? formatShortDateTime(activity.startsAt) : "A definir"}</td>
-                <td class="num">{activity.priceCents ? formatMoney(activity.priceCents) : "—"}</td>
+                <td class="num">{activity.priceCents ? formatMoney(activity.priceCents) : "–"}</td>
                 <td class="num">
                   {confirmed}
                   {activity.capacity ? ` / ${activity.capacity}` : ""}

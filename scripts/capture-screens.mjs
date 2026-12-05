@@ -36,7 +36,7 @@ for (const [width, height] of VIEWPORTS) {
     await page.waitForLoadState("networkidle");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     const name = path === "/" ? "inicio" : path.slice(1).replaceAll("/", "_");
-    await page.screenshot({ path: join(folder, `${name}.jpg`), fullPage: true, type: "jpeg", quality: 62 });
+    await page.screenshot({ path: join(folder, `${name}.jpg`), fullPage: true, type: "jpeg", quality: 55 });
     console.log(`${width}x${height} ${path}${overflow > 0 ? ` HORIZONTAL OVERFLOW ${overflow}px` : ""}`);
   }
   await context.close();

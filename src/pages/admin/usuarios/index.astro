@@ -70,7 +70,7 @@ const rows = await db.select().from(users).orderBy(asc(users.name));
               <td>{ROLE_LABELS[row.role]}</td>
               <td>{row.totpEnabledAt ? <span class="badge badge--ok">Ativa</span> : <span class="badge badge--wait">Não</span>}</td>
               <td>{row.active ? <span class="badge badge--ok">Ativo</span> : <span class="badge">Desativado</span>}</td>
-              <td>{row.lastLoginAt ? formatShortDateTime(row.lastLoginAt) : "—"}</td>
+              <td>{row.lastLoginAt ? formatShortDateTime(row.lastLoginAt) : "–"}</td>
             </tr>
           ))
         }

@@ -32,7 +32,8 @@ export type SessionUser = Pick<typeof users.$inferSelect, "id" | "email" | "name
 const ABSOLUTE_LIFETIME_MS = 12 * 60 * 60 * 1000;
 const IDLE_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 // A dummy hash keeps the response time of unknown e-mails equal to wrong passwords.
-const DUMMY_HASH = hashPassword(randomToken());
+// Computed on the first sign-in, not at import: scrypt costs 128 MiB and ~0.3 s.
+let dummyHash: Promise<string> | null = null;
 
 function cookieName(url: URL): string {
   return url.protocol === "https:" ? "__Host-esquina_admin" : "esquina_admin";
@@ -55,7 +56,8 @@ export async function login(context: APIContext, emailInput: string, password: s
   if (!ipAllowed || !emailAllowed) return { ok: false, reason: "throttled" };
 
   const user = await db.query.users.findFirst({ where: eq(users.email, email) });
-  const valid = await verifyPassword(password, user?.passwordHash ?? (await DUMMY_HASH));
+  dummyHash ??= hashPassword(randomToken());
+  const valid = await verifyPassword(password, user?.passwordHash ?? (await dummyHash));
   if (!user || !valid || !user.active) return { ok: false, reason: "invalid" };
 
   await clearHits("login-email", email);

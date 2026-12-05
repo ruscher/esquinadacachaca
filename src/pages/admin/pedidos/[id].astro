@@ -138,8 +138,8 @@ const paidCharges = charges.filter(
         <dl class="facts">
           <div><dt>Nome</dt><dd>{customer.name}</dd></div>
           <div><dt>E-mail</dt><dd>{customer.email}</dd></div>
-          <div><dt>Telefone</dt><dd>{customer.phone ?? "—"}</dd></div>
-          <div><dt>CPF/CNPJ</dt><dd>{customer.anonymizedAt ? "—" : `${customer.cpfCnpj.slice(0, 3)}••••${customer.cpfCnpj.slice(-2)}`}</dd></div>
+          <div><dt>Telefone</dt><dd>{customer.phone ?? "–"}</dd></div>
+          <div><dt>CPF/CNPJ</dt><dd>{customer.anonymizedAt ? "–" : `${customer.cpfCnpj.slice(0, 3)}••••${customer.cpfCnpj.slice(-2)}`}</dd></div>
         </dl>
         {can(user.role, "users") && !customer.anonymizedAt && (
           <form method="post" class="form-actions">
@@ -167,10 +167,10 @@ const paidCharges = charges.filter(
                   <td>{charge.asaasPaymentId}</td>
                   <td>{charge.dueDate.split("-").reverse().join("/")}</td>
                   <td class="num">{formatMoney(charge.valueCents)}</td>
-                  <td class="num">{charge.netValueCents === null ? "—" : formatMoney(charge.netValueCents)}</td>
-                  <td class="num">{charge.refundedCents ? formatMoney(charge.refundedCents) : "—"}</td>
+                  <td class="num">{charge.netValueCents === null ? "–" : formatMoney(charge.netValueCents)}</td>
+                  <td class="num">{charge.refundedCents ? formatMoney(charge.refundedCents) : "–"}</td>
                   <td>{charge.deleted ? "Removida" : charge.status}</td>
-                  <td>{charge.invoiceUrl ? <a href={charge.invoiceUrl} target="_blank" rel="noopener">abrir</a> : "—"}</td>
+                  <td>{charge.invoiceUrl ? <a href={charge.invoiceUrl} target="_blank" rel="noopener">abrir</a> : "–"}</td>
                 </tr>
               ))
             )
