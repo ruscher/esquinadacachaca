@@ -49,7 +49,7 @@ Ver `00-PLANEJAMENTO-MASTER.md` e `README.md`.
 
 ## 12 a 14. Testes, desempenho e segurança
 
-62 testes de unidade/integração e 52 ponta a ponta passando (Chromium, Chromium móvel, Firefox); WebKit não executável nesta máquina. LCP de laboratório 0,6 a 2,8 s em celular emulado com rede lenta e sem compressão; CLS 0. Segurança e LGPD em `12`; `pnpm audit` com 2 pacotes de ferramentas aguardando versões maduras.
+66 testes de unidade/integração e 52 ponta a ponta passando (Chromium, Chromium móvel, Firefox); WebKit não executável nesta máquina. LCP de laboratório 0,6 a 2,8 s em celular emulado com rede lenta e sem compressão; CLS 0. Segurança e LGPD em `12`; `pnpm audit` com 2 pacotes de ferramentas aguardando versões maduras.
 
 ## 15. Capturas
 

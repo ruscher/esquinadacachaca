@@ -16,7 +16,7 @@ Data: 05/12/2026. Estado: branch `dev-ruscher` do repositório `novo-site/`.
 | "Dia do Cachaceiro" e "R$ 350" removidos                     | Feito                                                                              | teste e2e                            |
 | Pingou Notícia                                               | Feito                                                                              | `/pingou-noticia`                    |
 | E-mail oficial no site                                       | Feito; caixa postal não existe (sem MX)                                            | `16`                                 |
-| Painel administrativo                                        | Implementado e testado em parte (login, 2FA, acesso)                               | `19`, `17`                           |
+| Painel administrativo                                        | Implementado; 24 telas, edições e permissões testadas de ponta a ponta             | `19`, `17`                           |
 | Formulários                                                  | Funcionais e testados                                                              | e2e                                  |
 | Pagamentos validados no sandbox                              | **Não**: validados contra gateway falso; falta chave sandbox                       | `08`, `10`                           |
 | Webhooks testados                                            | Contra gateway falso e via HTTP                                                    | `10`                                 |
@@ -28,14 +28,14 @@ Data: 05/12/2026. Estado: branch `dev-ruscher` do repositório `novo-site/`.
 
 ## Implementado × testado × homologado × produção
 
-| Funcionalidade             | Implementado | Testado                       | Homologado      | Em produção |
-| -------------------------- | ------------ | ----------------------------- | --------------- | ----------- |
-| Site público               | Sim          | Sim (automático)              | Aguarda cliente | Não         |
-| Painel                     | Sim          | Parcial (automático + manual) | Não             | Não         |
-| Checkout Pix/cartão/boleto | Sim          | Gateway falso                 | Não (sandbox)   | Não         |
-| Assinatura do Clube        | Sim          | Gateway falso                 | Não             | Não         |
-| E-mail transacional        | Sim          | Não (sem SMTP)                | Não             | Não         |
-| Uploads (Vercel Blob)      | Sim          | Local (pasta)                 | Não             | Não         |
+| Funcionalidade             | Implementado | Testado                                                           | Homologado      | Em produção |
+| -------------------------- | ------------ | ----------------------------------------------------------------- | --------------- | ----------- |
+| Site público               | Sim          | Sim (automático)                                                  | Aguarda cliente | Não         |
+| Painel                     | Sim          | Sim (automático + manual)                                         | Não             | Não         |
+| Checkout Pix/cartão/boleto | Sim          | Gateway falso                                                     | Não (sandbox)   | Não         |
+| Assinatura do Clube        | Sim          | Gateway falso                                                     | Não             | Não         |
+| E-mail transacional        | Sim          | Não (sem SMTP)                                                    | Não             | Não         |
+| Uploads (Vercel Blob)      | Sim          | Processamento e recusas testados em pasta local; Blob não testado | Não             | Não         |
 
 ## Riscos conhecidos
 

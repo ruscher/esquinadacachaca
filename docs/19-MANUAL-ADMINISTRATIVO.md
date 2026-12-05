@@ -12,12 +12,12 @@ Endereço: `https://esquinadacachacadf.com.br/admin`
 
 ## Papéis
 
-| Papel              | Pode                                                                                                                                                 |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Administração      | Tudo, inclusive usuários, auditoria e anonimização de clientes                                                                                       |
-| Editor de conteúdo | Notícias, páginas, fundadores, parceiros, cardápio, galeria, fotografias, configurações (exceto pagamentos), cursos e eventos, mensagens, newsletter |
-| Operacional        | Cursos e eventos, pedidos e inscrições, mensagens, newsletter                                                                                        |
-| Financeiro         | Pedidos, financeiro, reembolsos, configurações de pagamento                                                                                          |
+| Papel              | Pode                                                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Administração      | Tudo, inclusive usuários, auditoria e anonimização de clientes                                                                                               |
+| Editor de conteúdo | Notícias, páginas, fundadores, parceiros, cardápio, galeria, fotografias, configurações de contato, início e cursos, cursos e eventos, mensagens, newsletter |
+| Operacional        | Cursos e eventos, pedidos e inscrições, mensagens, newsletter                                                                                                |
+| Financeiro         | Pedidos, clientes, financeiro, reembolsos, preço e benefícios do Clube, formas de pagamento                                                                  |
 
 ## Tarefas do dia a dia
 
@@ -34,7 +34,7 @@ Endereço: `https://esquinadacachacadf.com.br/admin`
 - **Galeria:** adicione fotos aos álbuns "O espaço" e "Momentos", altere legenda, ordem e visibilidade.
 - **Mensagens:** contatos e pedidos de aviso de cursos. Assunto "Privacidade (LGPD)" deve ser respondido em até 15 dias. Marque como atendida; use "Aplicar retenção" periodicamente.
 - **Newsletter:** exporte os inscritos (o arquivo traz o link de cancelamento de cada pessoa, que deve ir em todo envio).
-- **Configurações:** contato, endereço, horários, redes; chamada e foto do topo; Clube (preço, benefícios, adesões abertas); texto dos cursos; formas de pagamento e prazos de reserva (Financeiro/Administração).
+- **Configurações:** contato, endereço, horários, redes; chamada e foto do topo; texto dos cursos (Editor/Administração); Clube (preço, benefícios, adesões abertas), formas de pagamento e prazos de reserva (Financeiro/Administração).
 - **Páginas:** textos institucionais e políticas. Políticas marcadas "Aguardando aprovação" devem ser revisadas pela responsável; um administrador marca a aprovação.
 
 ## Painel inicial
