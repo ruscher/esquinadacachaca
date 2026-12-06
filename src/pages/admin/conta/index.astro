@@ -2,56 +2,50 @@
 import { and, desc, eq, gt } from "drizzle-orm";
 import Field from "../../../components/admin/Field.astro";
 import { db } from "../../../db";
-import { sessions, users } from "../../../db/schema";
+import { sessions } from "../../../db/schema";
 import Admin from "../../../layouts/Admin.astro";
 import { flashFrom, guard, redirectWithFlash } from "../../../lib/admin";
 import { audit } from "../../../lib/audit";
-import { PASSWORD_RULE, passwordProblem, ROLE_LABELS, revokeUserSessions } from "../../../lib/auth";
-import { hashPassword, verifyPassword } from "../../../lib/crypto";
+import { PASSWORD_RULE, ROLE_LABELS, revokeUserSessions } from "../../../lib/auth";
 import { formatShortDateTime } from "../../../lib/format";
-import { allowHit } from "../../../lib/rate-limit";
+import { changePassword } from "../../../lib/password-reset";
 
 const sessionUser = guard(Astro, null);
 if (sessionUser instanceof Response) return sessionUser;
 const currentSessionId = Astro.locals.session?.id;
 
 let error: string | null = null;
-const fieldErrors: { current?: string; next?: string; confirm?: string } = {};
+let fieldErrors: { current?: string; next?: string; confirm?: string } = {};
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
   const intent = String(form.get("intent") ?? "");
   if (intent === "password") {
-    const current = String(form.get("current") ?? "");
-    const next = String(form.get("next") ?? "");
-    const confirm = String(form.get("confirm") ?? "");
-    // A stolen session must not become a way to guess the account's password.
-    if (!(await allowHit("password-change", sessionUser.id, 5, 15 * 60))) {
-      error = "Muitas tentativas. Aguarde 15 minutos.";
-    } else {
-      const user = await db.query.users.findFirst({ where: eq(users.id, sessionUser.id) });
-      const nextProblem = passwordProblem(next);
-      if (!user || !(await verifyPassword(current, user.passwordHash))) fieldErrors.current = "Senha atual incorreta.";
-      if (nextProblem) fieldErrors.next = nextProblem;
-      else if (next === current) fieldErrors.next = "A nova senha precisa ser diferente da atual.";
-      if (next !== confirm) fieldErrors.confirm = "As duas senhas não coincidem.";
-      if (Object.keys(fieldErrors).length > 0) error = "Confira os campos destacados.";
-    }
-    if (!error) {
-      await db
-        .update(users)
-        .set({ passwordHash: await hashPassword(next), passwordChangeRequired: false })
-        .where(eq(users.id, sessionUser.id));
-      await revokeUserSessions(sessionUser.id, currentSessionId);
+    const result = await changePassword(sessionUser.id, currentSessionId, {
+      current: String(form.get("current") ?? ""),
+      next: String(form.get("next") ?? ""),
+      confirm: String(form.get("confirm") ?? ""),
+    });
+    if (result.ok) {
       await audit(Astro, "password.change", "user", sessionUser.id);
       return redirectWithFlash("/admin/conta", "senha");
+    }
+    if (result.throttled) {
+      error = "Muitas tentativas com a senha atual errada. Aguarde 15 minutos.";
+      Astro.response.status = 429;
+    } else {
+      fieldErrors = result.errors;
+      error = "Confira os campos destacados.";
+      Astro.response.status = 422;
     }
   } else if (intent === "revoke-others") {
     await revokeUserSessions(sessionUser.id, currentSessionId);
     await audit(Astro, "sessions.revoke", "user", sessionUser.id);
     return redirectWithFlash("/admin/conta", "revogado");
   }
-  if (error) Astro.response.status = 422;
 }
+
+// Focus lands on the first field to fix, so a screen reader reads its label and error.
+const firstError = (["current", "next", "confirm"] as const).find((name) => fieldErrors[name]);
 
 const active = await db
   .select()
@@ -75,10 +69,30 @@ const active = await db
     <h2>Alterar senha</h2>
     <form method="post" class="form-grid password-form">
       <input type="hidden" name="intent" value="password" />
-      <Field label="Senha atual" name="current" type="password" autocomplete="current-password" error={fieldErrors.current} required />
+      <Field label="Senha atual" name="current" type="password" autocomplete="current-password" error={fieldErrors.current} autofocus={firstError === "current"} required />
       <div class="form-grid form-grid--2">
-        <Field label="Nova senha" name="next" type="password" autocomplete="new-password" minlength={12} hint={PASSWORD_RULE} error={fieldErrors.next} required />
-        <Field label="Repita a senha" name="confirm" type="password" autocomplete="new-password" minlength={12} hint="Digite a nova senha outra vez." error={fieldErrors.confirm} required />
+        <Field
+          label="Nova senha"
+          name="next"
+          type="password"
+          autocomplete="new-password"
+          minlength={12}
+          hint={fieldErrors.next ? undefined : PASSWORD_RULE}
+          error={fieldErrors.next}
+          autofocus={firstError === "next"}
+          required
+        />
+        <Field
+          label="Repita a senha"
+          name="confirm"
+          type="password"
+          autocomplete="new-password"
+          minlength={12}
+          hint={fieldErrors.confirm ? undefined : "Digite a nova senha outra vez."}
+          error={fieldErrors.confirm}
+          autofocus={firstError === "confirm"}
+          required
+        />
       </div>
       <p class="muted-small">Ao salvar, as suas outras sessões são encerradas.</p>
       <div class="form-actions"><button class="button button--small" type="submit">Salvar senha</button></div>

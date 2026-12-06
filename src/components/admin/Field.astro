@@ -5,7 +5,7 @@ interface Props {
   type?: "text" | "email" | "url" | "number" | "textarea" | "datetime-local" | "date" | "select" | "checkbox" | "password";
   value?: string | number | boolean | null | undefined;
   options?: { value: string; label: string }[];
-  hint?: string;
+  hint?: string | undefined;
   error?: string | undefined;
   required?: boolean;
   rows?: number;
@@ -13,6 +13,7 @@ interface Props {
   minlength?: number;
   placeholder?: string;
   autocomplete?: string;
+  autofocus?: boolean;
 }
 
 const {
@@ -29,6 +30,7 @@ const {
   minlength,
   placeholder,
   autocomplete,
+  autofocus = false,
 } = Astro.props;
 const id = `field-${name}`;
 const describedBy = [hint ? `${id}-hint` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined;
@@ -78,6 +80,7 @@ const text = value === null || value === undefined || typeof value === "boolean"
           minlength={minlength}
           placeholder={placeholder}
           autocomplete={autocomplete}
+          autofocus={autofocus}
           step={type === "number" ? "any" : undefined}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={describedBy}
