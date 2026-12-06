@@ -60,6 +60,7 @@ const active = await db
     <h2>Alterar senha</h2>
     <form method="post" class="form-grid form-grid--2">
       <input type="hidden" name="intent" value="password" />
+      {Astro.locals.session?.user.passwordChangeRequired && <p class="notice notice--warning">Troque a senha provisória para continuar usando o painel.</p>}
       <div class="field">
         <label for="current">Senha atual</label>
         <input id="current" name="current" type="password" autocomplete="current-password" required />

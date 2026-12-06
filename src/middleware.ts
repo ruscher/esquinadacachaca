@@ -27,7 +27,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       if (needsSecondFactor && pattern !== SECOND_FACTOR_ROUTE && pattern !== SIGN_OUT_ROUTE) return context.redirect(SECOND_FACTOR_ROUTE, 303);
       if (session.user.passwordChangeRequired && pattern !== ACCOUNT_ROUTE && pattern !== SIGN_OUT_ROUTE) return context.redirect(ACCOUNT_ROUTE, 303);
       // Roles that can move money must enroll a second factor before using the panel.
-      const mustEnroll = can(session.user.role, "refunds") && session.user.totpEnabledAt === null;
+      const mustEnroll = can(session.user.role, "refunds") && session.user.totpEnabledAt === null && !session.user.passwordChangeRequired;
       if (mustEnroll && pattern !== ENROLL_ROUTE && pattern !== SIGN_OUT_ROUTE) return context.redirect(ENROLL_ROUTE, 303);
     }
   }

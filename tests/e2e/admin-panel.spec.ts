@@ -133,6 +133,23 @@ test("uploads without Blob storage fail with an explicit message", async ({ page
   await expect(page.locator(".notice--error")).toContainText("BLOB_READ_WRITE_TOKEN");
 });
 
+test("a provisional password leads to the password change, then to 2FA enrollment", async ({ page }) => {
+  const email = `novo-admin-${Date.now()}@example.com`;
+  await sql`insert into users (email, name, role, password_hash, password_change_required)
+    values (${email}, 'Novo Admin E2E', 'admin', ${await hashPassword(PASSWORD)}, true)`;
+  await page.goto("/admin/entrar");
+  await page.getByLabel("E-mail").fill(email);
+  await page.getByLabel("Senha").fill(PASSWORD);
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(page).toHaveURL(/\/admin\/conta$/);
+  await page.goto("/admin/pedidos");
+  await expect(page).toHaveURL(/\/admin\/conta$/);
+  await page.getByLabel("Senha atual").fill(PASSWORD);
+  await page.getByLabel("Nova senha").fill("outra-senha-bem-longa-2026");
+  await page.getByRole("button", { name: "Salvar senha" }).click();
+  await expect(page).toHaveURL(/\/admin\/conta\/2fa$/);
+});
+
 test("editors cannot reach finance or users", async ({ page }) => {
   const email = `editor-${Date.now()}@example.com`;
   await sql`insert into users (email, name, role, password_hash) values (${email}, 'Editor E2E', 'editor', ${await hashPassword(PASSWORD)})`;
