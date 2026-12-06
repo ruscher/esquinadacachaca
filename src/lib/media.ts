@@ -58,7 +58,8 @@ export function focalClasses(picture: Pick<Picture, "focalX" | "focalY">): strin
 
 /* ---------- Uploads ---------- */
 
-export const UPLOAD_LIMIT_BYTES = 15 * 1024 * 1024;
+// Vercel Functions refuse request bodies over 4.5 MB, multipart overhead included.
+export const UPLOAD_LIMIT_BYTES = 4 * 1024 * 1024;
 const ACCEPTED_FORMATS = new Set(["jpeg", "png", "webp", "avif"]);
 const WIDTHS = [480, 768, 1080, 1440, 1920, 2400];
 const LONG_EDGE = 2400;
@@ -103,7 +104,7 @@ async function remove(urls: string[]): Promise<void> {
  */
 async function encodeVariants(file: File): Promise<{ width: number; height: number; variants: MediaVariant[] }> {
   if (file.size === 0) throw new UploadError("Selecione uma imagem.");
-  if (file.size > UPLOAD_LIMIT_BYTES) throw new UploadError("A imagem deve ter até 15 MB.");
+  if (file.size > UPLOAD_LIMIT_BYTES) throw new UploadError("A imagem deve ter até 4 MB.");
   const input = Buffer.from(await file.arrayBuffer());
   const meta = await sharp(input, { limitInputPixels: 60_000_000, failOn: "error" })
     .metadata()
