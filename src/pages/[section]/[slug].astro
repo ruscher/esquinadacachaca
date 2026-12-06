@@ -5,12 +5,12 @@ import InterestForm from "../../components/InterestForm.astro";
 import PageHero from "../../components/PageHero.astro";
 import Base from "../../layouts/Base.astro";
 import { asaasConfigured } from "../../lib/asaas";
-import { availableMethods, CheckoutRefused, checkoutSchema, orderUrl, startActivityCheckout } from "../../lib/checkout";
+import { availableMethods, CheckoutRefused, checkoutSchema, mailOrderLink, orderUrl, startActivityCheckout } from "../../lib/checkout";
 import { ACTIVITY_PATHS, type ActivityType, getActivity, registrationState } from "../../lib/content";
 import { formatDateTime, formatMoney } from "../../lib/format";
 import { parseForm } from "../../lib/forms";
 import { largestUrl } from "../../lib/media";
-import { allowHit } from "../../lib/rate-limit";
+import { allowHit, isLimited } from "../../lib/rate-limit";
 import { plainText, renderRichText } from "../../lib/richtext";
 import { getSetting, whatsappLink } from "../../lib/settings";
 
@@ -29,6 +29,8 @@ const [paymentSettings, site] = await Promise.all([getSetting("payments"), getSe
 const state = registrationState(activity);
 const methods = availableMethods(paymentSettings, activity.startsAt);
 const online = asaasConfigured() && methods.length > 0;
+const siteOrigin = (Astro.site ?? Astro.url).origin;
+const HOLDS_PER_DAY = 3;
 
 let values: Record<string, string> = {};
 let errors: Record<string, string> = {};
@@ -36,18 +38,24 @@ let formError: string | null = null;
 
 if (Astro.request.method === "POST" && state === "open" && online) {
   const form = await Astro.request.formData();
-  // Holds are free until paid: cap how many seats one address can hold per activity.
-  const allowed = (await allowHit("checkout", Astro.clientAddress, 10, 600)) && (await allowHit(`hold:${activity.id}`, Astro.clientAddress, 3, 86_400));
-  if (!allowed) {
+  // Holds are free until paid: one address may open at most HOLDS_PER_DAY of them per activity.
+  const holdKey = `hold:${activity.id}`;
+  if (!(await allowHit("checkout", Astro.clientAddress, 10, 600))) {
     formError = "Muitas tentativas em pouco tempo. Aguarde alguns minutos.";
+    values = Object.fromEntries([...form].filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+  } else if (await isLimited(holdKey, Astro.clientAddress, HOLDS_PER_DAY, 86_400)) {
+    formError = "Este endereço já abriu o limite de reservas desta atividade nas últimas 24 horas. Conclua um dos pedidos abertos ou fale conosco.";
     values = Object.fromEntries([...form].filter((entry): entry is [string, string] => typeof entry[1] === "string"));
   } else {
     const result = parseForm(form, checkoutSchema);
     values = result.values;
     if (result.ok) {
       try {
-        const checkout = await startActivityCheckout(activity.id, result.data, Astro.url.origin);
-        return Astro.redirect(checkout.redirect ?? orderUrl(Astro.url.origin, checkout.code, checkout.token), 303);
+        const checkout = await startActivityCheckout(activity.id, result.data, siteOrigin);
+        await allowHit(holdKey, Astro.clientAddress, HOLDS_PER_DAY, 86_400);
+        const link = orderUrl(siteOrigin, checkout.code, checkout.token);
+        await mailOrderLink(checkout.code, link);
+        return Astro.redirect(checkout.redirect ?? link, 303);
       } catch (error) {
         if (!(error instanceof CheckoutRefused)) throw error;
         formError = error.message;

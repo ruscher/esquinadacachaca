@@ -30,6 +30,7 @@ const title = category ? `${category.name} | Pingou Notícia` : "Pingou Notícia
   title={title}
   description="Pingou Notícia: novidades da Esquina da Cachaça, cultura da cachaça, gastronomia, harmonização, eventos e curiosidades."
   noindex={Boolean(search) || page > 1}
+  cacheable={!search}
 >
   <PageHero title="Pingou Notícia" lead="Novidades da Esquina, cultura da cachaça, gastronomia e harmonização." trail={[{ href: "/pingou-noticia", label: "Pingou Notícia" }]} />
 

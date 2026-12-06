@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { asc, eq } from "drizzle-orm";
 import { db } from "../../../../db";
-import { activities, customers, orders } from "../../../../db/schema";
+import { activities, orders } from "../../../../db/schema";
 import { guard, isUuid } from "../../../../lib/admin";
 import { audit } from "../../../../lib/audit";
 import { toCsv } from "../../../../lib/csv";
@@ -14,21 +14,16 @@ export const GET: APIRoute = async (context) => {
   if (!isUuid(id)) return new Response(null, { status: 404 });
   const activity = await db.query.activities.findFirst({ where: eq(activities.id, id) });
   if (!activity) return new Response(null, { status: 404 });
-  const rows = await db
-    .select({ order: orders, customer: customers })
-    .from(orders)
-    .innerJoin(customers, eq(customers.id, orders.customerId))
-    .where(eq(orders.activityId, id))
-    .orderBy(asc(customers.name));
+  const rows = await db.select().from(orders).where(eq(orders.activityId, id)).orderBy(asc(orders.contactName));
   await audit(context, "registrations.export", "activity", id, { rows: rows.length });
   const csv = toCsv(
     ["Pedido", "Situação", "Nome", "E-mail", "Telefone", "Valor (R$)", "Forma de pagamento", "Data do pedido"],
-    rows.map(({ order, customer }) => [
+    rows.map((order) => [
       order.code,
       order.status,
-      customer.name,
-      customer.email,
-      customer.phone ?? "",
+      order.contactName,
+      order.contactEmail,
+      order.contactPhone ?? "",
       (order.amountCents / 100).toFixed(2).replace(".", ","),
       order.billingType,
       order.createdAt.toISOString(),

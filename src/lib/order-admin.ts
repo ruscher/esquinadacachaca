@@ -1,7 +1,8 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../db";
 import { contactMessages, customers, newsletterSubscriptions, orders, payments, refunds } from "../db/schema";
-import { AsaasRejected, deletePayment, deleteSubscription, getPayment, PAID_STATUSES, refundPayment } from "./asaas";
+import { AsaasRejected, AsaasUnavailable, deletePayment, deleteSubscription, getPayment, PAID_STATUSES, refundPayment } from "./asaas";
+import { recordPayment } from "./checkout";
 import { randomToken } from "./crypto";
 import { applyPayment } from "./payment-sync";
 
@@ -30,21 +31,27 @@ export async function cancelPendingOrder(orderId: string): Promise<void> {
     .where(and(eq(orders.id, orderId), eq(orders.status, "pending")));
 }
 
+/** How long an unsettled refund request blocks the amount; afterwards the gateway's refunded total decides. */
+const REFUND_IN_FLIGHT_MS = 15 * 60_000;
+
 /**
  * Asks Asaas to refund a received charge (full or partial). The request is
  * recorded under a row lock before the call, so a double submit cannot refund
  * twice; the order changes state when Asaas reports the refund.
  */
 export async function refundCharge(orderId: string, paymentId: string, amountCents: number, reason: string, userId: string): Promise<void> {
+  const stored = await db.query.payments.findFirst({ where: eq(payments.id, paymentId) });
+  if (!stored || stored.orderId !== orderId) throw new OrderActionRefused("Esta cobrança não pertence ao pedido.");
+  await recordPayment(orderId, await getPayment(stored.asaasPaymentId));
   const reservation = await db.transaction(async (tx) => {
     const [charge] = await tx.select().from(payments).where(eq(payments.id, paymentId)).for("update");
-    if (!charge || charge.orderId !== orderId) throw new OrderActionRefused("Esta cobrança não pertence ao pedido.");
+    if (!charge) throw new OrderActionRefused("Esta cobrança não pertence ao pedido.");
     if (!PAID_STATUSES.has(charge.status)) throw new OrderActionRefused("Esta cobrança não está paga.");
-    const [requested] = await tx
+    const [inFlight] = await tx
       .select({ total: sql<number>`coalesce(sum(${refunds.amountCents}), 0)::int` })
       .from(refunds)
-      .where(eq(refunds.paymentId, charge.id));
-    const refundable = charge.valueCents - Math.max(charge.refundedCents, requested?.total ?? 0);
+      .where(and(eq(refunds.paymentId, charge.id), isNull(refunds.settledAt), gt(refunds.createdAt, new Date(Date.now() - REFUND_IN_FLIGHT_MS))));
+    const refundable = charge.valueCents - charge.refundedCents - (inFlight?.total ?? 0);
     if (amountCents <= 0 || amountCents > refundable)
       throw new OrderActionRefused(`O valor deve estar entre R$ 0,01 e o saldo de ${(refundable / 100).toFixed(2)}.`);
     const [row] = await tx.insert(refunds).values({ paymentId: charge.id, amountCents, reason, requestedBy: userId }).returning({ id: refunds.id });
@@ -61,14 +68,48 @@ export async function refundCharge(orderId: string, paymentId: string, amountCen
     }
     throw error;
   }
+  // Record the gateway's refunded total before settling, so one of the two always counts the amount.
+  await recordPayment(orderId, updated);
+  await db.update(refunds).set({ settledAt: new Date() }).where(eq(refunds.id, reservation.refundId));
   await applyPayment(updated);
 }
 
-/** Paid after the seats ran out: the team chose to open an extra seat. */
+/**
+ * Called when the team cancels an activity: unpaid orders lose their charges so
+ * nobody pays for it, and paid ones wait for a refund or a new date.
+ */
+export async function closeCancelledActivity(activityId: string): Promise<number> {
+  const open = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.activityId, activityId), inArray(orders.status, ["pending", "confirmed"])));
+  let needReview = 0;
+  for (const order of open) {
+    if (order.status === "pending") {
+      try {
+        await cancelPendingOrder(order.id);
+        continue;
+      } catch (error) {
+        if (!(error instanceof OrderActionRefused || error instanceof AsaasRejected || error instanceof AsaasUnavailable)) throw error;
+      }
+    }
+    await db
+      .update(orders)
+      .set({
+        status: "conflict",
+        reviewNote: sql`concat_ws(chr(10), ${orders.reviewNote}, ${"Atividade cancelada: reembolsar ou oferecer outra data."}::text)`,
+      })
+      .where(and(eq(orders.id, order.id), inArray(orders.status, ["pending", "confirmed"])));
+    needReview += 1;
+  }
+  return needReview;
+}
+
+/** A paid order that needed a person: the team chose to keep it. */
 export async function confirmConflict(orderId: string): Promise<void> {
   const [updated] = await db
     .update(orders)
-    .set({ status: "confirmed", confirmedAt: new Date(), reviewNote: "Vaga extra liberada pela equipe." })
+    .set({ status: "confirmed", confirmedAt: new Date(), reviewNote: sql`concat_ws(chr(10), ${orders.reviewNote}, ${"Confirmado pela equipe."}::text)` })
     .where(and(eq(orders.id, orderId), eq(orders.status, "conflict")))
     .returning({ id: orders.id });
   if (!updated) throw new OrderActionRefused("O pedido não está aguardando decisão.");

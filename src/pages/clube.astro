@@ -5,7 +5,7 @@ import PageHero from "../components/PageHero.astro";
 import Picture from "../components/Picture.astro";
 import Base from "../layouts/Base.astro";
 import { asaasConfigured } from "../lib/asaas";
-import { availableMethods, CheckoutRefused, checkoutSchema, orderUrl, startClubCheckout } from "../lib/checkout";
+import { availableMethods, CheckoutRefused, checkoutSchema, mailOrderLink, orderUrl, startClubCheckout } from "../lib/checkout";
 import { formatMoney } from "../lib/format";
 import { parseForm } from "../lib/forms";
 import { picturesBySlug } from "../lib/media";
@@ -34,8 +34,11 @@ if (Astro.request.method === "POST" && online) {
     values = result.values;
     if (result.ok) {
       try {
-        const checkout = await startClubCheckout(result.data, Astro.url.origin);
-        return Astro.redirect(checkout.redirect ?? orderUrl(Astro.url.origin, checkout.code, checkout.token), 303);
+        const siteOrigin = (Astro.site ?? Astro.url).origin;
+        const checkout = await startClubCheckout(result.data, siteOrigin);
+        const link = orderUrl(siteOrigin, checkout.code, checkout.token);
+        await mailOrderLink(checkout.code, link);
+        return Astro.redirect(checkout.redirect ?? link, 303);
       } catch (error) {
         if (!(error instanceof CheckoutRefused)) throw error;
         formError = error.message;

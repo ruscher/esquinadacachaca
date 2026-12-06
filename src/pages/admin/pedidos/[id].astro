@@ -136,9 +136,9 @@ const paidCharges = charges.filter(
       <section class="panel">
         <h2>Cliente</h2>
         <dl class="facts">
-          <div><dt>Nome</dt><dd>{customer.name}</dd></div>
-          <div><dt>E-mail</dt><dd>{customer.email}</dd></div>
-          <div><dt>Telefone</dt><dd>{customer.phone ?? "–"}</dd></div>
+          <div><dt>Nome</dt><dd>{order.contactName}</dd></div>
+          <div><dt>E-mail</dt><dd>{order.contactEmail}</dd></div>
+          <div><dt>Telefone</dt><dd>{order.contactPhone ?? "–"}</dd></div>
           <div><dt>CPF/CNPJ</dt><dd>{customer.anonymizedAt ? "–" : `${customer.cpfCnpj.slice(0, 3)}••••${customer.cpfCnpj.slice(-2)}`}</dd></div>
         </dl>
         {can(user.role, "users") && !customer.anonymizedAt && (

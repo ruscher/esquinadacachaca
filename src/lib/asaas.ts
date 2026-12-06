@@ -127,7 +127,7 @@ export async function getPayment(id: string): Promise<AsaasPayment> {
 
 /** Finds charges already created for an order, after an ambiguous failure. */
 export async function paymentsByReference(externalReference: string): Promise<AsaasPayment[]> {
-  const query = new URLSearchParams({ externalReference, limit: "10" });
+  const query = new URLSearchParams({ externalReference, limit: "100" });
   return (await request("GET", `/payments?${query}`, listSchema(asaasPaymentSchema))).data;
 }
 

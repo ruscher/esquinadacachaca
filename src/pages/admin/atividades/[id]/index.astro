@@ -5,7 +5,7 @@ import Field from "../../../../components/admin/Field.astro";
 import MediaPicker from "../../../../components/admin/MediaPicker.astro";
 import OrderStatus from "../../../../components/admin/OrderStatus.astro";
 import { db } from "../../../../db";
-import { activities, customers, orders } from "../../../../db/schema";
+import { activities, orders } from "../../../../db/schema";
 import Admin from "../../../../layouts/Admin.astro";
 import { flashFrom, guard, isUniqueViolation, isUuid, redirectWithFlash } from "../../../../lib/admin";
 import { audit } from "../../../../lib/audit";
@@ -15,6 +15,7 @@ import { ACTIVITY_PATHS } from "../../../../lib/content";
 import { centsToInput, formatMoney, formatShortDateTime, parseLocalDateTime, parseMoney, slugify, toLocalDateTimeInput } from "../../../../lib/format";
 import { parseForm } from "../../../../lib/forms";
 import { mediaLibrary, pickedMedia, UploadError } from "../../../../lib/media";
+import { closeCancelledActivity } from "../../../../lib/order-admin";
 import { seatsTaken } from "../../../../lib/seats";
 
 const user = guard(Astro, "activities");
@@ -123,6 +124,10 @@ if (Astro.request.method === "POST") {
           await db.update(activities).set(row).where(eq(activities.id, existing.id));
           // Price changes are audited with both values: they affect what customers pay.
           await audit(Astro, "activity.update", "activity", existing.id, { status: row.status, priceFrom: existing.priceCents, priceTo: priceCents, capacity });
+          if (row.status === "cancelled" && existing.status !== "cancelled" && (await closeCancelledActivity(existing.id)) > 0) {
+            await purgePublicPages(Astro);
+            return redirectWithFlash("/admin/pedidos?situacao=conflict", "atividade-cancelada");
+          }
         } else {
           const [created] = await db.insert(activities).values(row).returning({ id: activities.id });
           await audit(Astro, "activity.create", "activity", created?.id ?? null, { status: row.status, price: priceCents });
@@ -143,12 +148,7 @@ if (Astro.request.method === "POST") {
 const library = await mediaLibrary();
 const registrations =
   existing && can(user.role, "orders")
-    ? await db
-        .select({ order: orders, customer: customers })
-        .from(orders)
-        .innerJoin(customers, eq(customers.id, orders.customerId))
-        .where(eq(orders.activityId, existing.id))
-        .orderBy(desc(orders.createdAt))
+    ? await db.select({ order: orders }).from(orders).where(eq(orders.activityId, existing.id)).orderBy(desc(orders.createdAt))
     : [];
 ---
 
@@ -222,11 +222,11 @@ const registrations =
             <table class="table">
               <thead><tr><th>Pedido</th><th>Nome</th><th>Contato</th><th class="num">Valor</th><th>Situação</th><th>Data</th></tr></thead>
               <tbody>
-                {registrations.map(({ order, customer }) => (
+                {registrations.map(({ order }) => (
                   <tr>
                     <td><a href={`/admin/pedidos/${order.id}`}>{order.code}</a></td>
-                    <td>{customer.name}</td>
-                    <td>{customer.email}<br /><span class="muted-small">{customer.phone}</span></td>
+                    <td>{order.contactName}</td>
+                    <td>{order.contactEmail}<br /><span class="muted-small">{order.contactPhone}</span></td>
                     <td class="num">{formatMoney(order.amountCents)}</td>
                     <td><OrderStatus status={order.status} /></td>
                     <td>{formatShortDateTime(order.createdAt)}</td>

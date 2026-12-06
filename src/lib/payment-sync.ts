@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import { activities, orders, paymentEvents, payments } from "../db/schema";
@@ -16,7 +16,7 @@ import {
 } from "./asaas";
 import { recordPayment } from "./checkout";
 import { formatMoney } from "./format";
-import { MailNotConfigured, sendMail } from "./mail";
+import { MailNotConfigured, mailConfigured, sendMail } from "./mail";
 import { seatsTaken } from "./seats";
 
 type Order = typeof orders.$inferSelect;
@@ -57,6 +57,8 @@ function amountMatches(order: Order, valueCents: number): boolean {
 export async function applyPayment(payment: AsaasPayment): Promise<Transition> {
   const order = await findOrder(payment);
   if (!order) return null;
+  const seen = await db.query.payments.findFirst({ where: eq(payments.asaasPaymentId, payment.id) });
+  const newlyPaid = !seen || !PAID_STATUSES.has(seen.status);
   await recordPayment(order.id, payment);
 
   const transition = await db.transaction(async (tx) => {
@@ -73,11 +75,11 @@ export async function applyPayment(payment: AsaasPayment): Promise<Transition> {
       note = `Cobrança ${payment.id} paga com valor diferente do pedido: conferir.`;
       if (current.status === "pending") to = "conflict";
     } else if (paid && current.kind === "club") {
-      // A cancelled membership stays cancelled; a late first payment after expiry needs a person.
+      // Charges paid before the membership ended are history; one paid after it needs a person.
       if (current.status === "pending") to = "confirmed";
-      else if (current.status === "expired") {
+      else if (newlyPaid && ["expired", "cancelled", "refunded"].includes(current.status)) {
         to = "conflict";
-        note = "Primeira mensalidade paga depois da adesão expirar: reativar a assinatura ou reembolsar.";
+        note = `Mensalidade ${payment.id} paga com a adesão encerrada: reativar a assinatura ou reembolsar.`;
       }
     } else if (paid && ["pending", "expired", "cancelled"].includes(current.status)) {
       const holdValid = current.status === "pending" && (!current.holdExpiresAt || current.holdExpiresAt > now);
@@ -101,9 +103,11 @@ export async function applyPayment(payment: AsaasPayment): Promise<Transition> {
         .where(and(eq(payments.orderId, current.id), eq(payments.deleted, false)));
       if (charges.every((charge) => charge.status === "REFUNDED") && ["confirmed", "conflict"].includes(current.status)) to = "refunded";
       else note = `Cobrança ${payment.id} estornada.`;
-    } else if ((payment.status === "OVERDUE" || payment.deleted) && current.status === "pending") {
-      // A charge can fall due before its hold ends (boleto); the hold decides.
-      if (payment.deleted || !current.holdExpiresAt || current.holdExpiresAt <= now) to = payment.deleted ? "cancelled" : "expired";
+    } else if (payment.deleted && current.status === "pending") {
+      to = "cancelled";
+    } else if (payment.status === "OVERDUE" && current.kind === "activity" && current.status === "pending") {
+      // A boleto falls due before its hold ends; the hold decides. Club sign-ups expire in reconcilePayments.
+      if (!current.holdExpiresAt || current.holdExpiresAt <= now) to = "expired";
     } else if (payment.status === "OVERDUE" && current.kind === "club" && current.status === "confirmed") {
       note = `Mensalidade com vencimento em ${payment.dueDate.split("-").reverse().join("/")} em atraso.`;
     } else if (payment.status.startsWith("CHARGEBACK") || payment.status === "AWAITING_CHARGEBACK_REVERSAL") {
@@ -125,7 +129,7 @@ export async function applyPayment(payment: AsaasPayment): Promise<Transition> {
   });
 
   if (transition?.to === "confirmed" && transition.from !== "confirmed") await sendConfirmation(transition.orderId);
-  if (transition?.to === "expired" && order.kind === "club" && order.asaasSubscriptionId) await endSubscription(order);
+  if (transition && ["expired", "refunded"].includes(transition.to) && order.kind === "club" && order.asaasSubscriptionId) await endSubscription(order);
   return transition;
 }
 
@@ -134,11 +138,17 @@ async function endSubscription(order: Order): Promise<void> {
     await deleteSubscription(order.asaasSubscriptionId as string);
   } catch (error) {
     if (!(error instanceof AsaasRejected || error instanceof AsaasUnavailable)) throw error;
-    await db.update(orders).set({ reviewNote: "A assinatura não foi removida no Asaas: remova manualmente." }).where(eq(orders.id, order.id));
+    await db
+      .update(orders)
+      .set({ reviewNote: sql`concat_ws(chr(10), ${orders.reviewNote}, ${"A assinatura não foi removida no Asaas: remova manualmente."}::text)` })
+      .where(eq(orders.id, order.id));
   }
 }
 
-/** Confirmation e-mail; a missing SMTP setup leaves `confirmationEmailAt` empty for the panel to show. */
+/**
+ * Confirmation e-mail. A failed send leaves `confirmationEmailAt` empty for the
+ * panel to show and for reconcilePayments to retry; it never fails the payment update.
+ */
 export async function sendConfirmation(orderId: string): Promise<boolean> {
   const [row] = await db
     .select({ order: orders, activity: activities })
@@ -153,7 +163,6 @@ export async function sendConfirmation(orderId: string): Promise<boolean> {
       ? [
           `Olá, ${firstName}!`,
           `Sua assinatura do Clube Esquina da Cachaça está confirmada (pedido ${order.code}). As próximas mensalidades de ${formatMoney(order.amountCents)} serão cobradas pelo Asaas a cada mês.`,
-          "Apresente este e-mail ou seu documento na Esquina para retirar os benefícios de boas-vindas.",
         ]
       : [
           `Olá, ${firstName}!`,
@@ -166,8 +175,8 @@ export async function sendConfirmation(orderId: string): Promise<boolean> {
   try {
     await sendMail({ to: order.contactEmail, subject: `Confirmado: ${order.description}`, paragraphs });
   } catch (error) {
-    if (error instanceof MailNotConfigured) return false;
-    throw error;
+    if (!(error instanceof MailNotConfigured)) console.error(`Confirmation e-mail failed for order ${order.code}: ${(error as Error).message}`);
+    return false;
   }
   await db.update(orders).set({ confirmationEmailAt: new Date() }).where(eq(orders.id, orderId));
   return true;
@@ -212,7 +221,7 @@ export async function processEvent(asaasEventId: string): Promise<void> {
       await db
         .update(orders)
         .set({ status: "cancelled", closedAt: new Date() })
-        .where(and(eq(orders.asaasSubscriptionId, event.subscription.id), ne(orders.status, "cancelled")));
+        .where(and(eq(orders.asaasSubscriptionId, event.subscription.id), inArray(orders.status, ["pending", "confirmed"])));
     }
     await db
       .update(paymentEvents)
@@ -254,7 +263,8 @@ async function liveCharges(order: Order): Promise<AsaasPayment[]> {
     return subscriptionId ? subscriptionPayments(subscriptionId) : [];
   }
   const recorded = await db.select({ id: payments.asaasPaymentId }).from(payments).where(eq(payments.orderId, order.id));
-  if (recorded.length === 0) return paymentsByReference(order.id);
+  // Checkout records only the first installment; the gateway lists them all under the order.
+  if (recorded.length === 0 || order.installments > 1) return paymentsByReference(order.id);
   return Promise.all(recorded.map((charge) => getPayment(charge.id)));
 }
 
@@ -330,10 +340,13 @@ export async function reconcilePayments(now = new Date()) {
       const live = (await liveCharges(order)).filter((payment) => !payment.deleted);
       for (const payment of live) await applyPayment(payment);
       if (live.length === 0) {
-        await db
+        const [cancelled] = await db
           .update(orders)
           .set({ status: "cancelled", closedAt: now, reviewNote: appendNote(order.reviewNote, "Cobrança não criada no Asaas.") })
-          .where(and(eq(orders.id, order.id), eq(orders.status, "pending")));
+          .where(and(eq(orders.id, order.id), eq(orders.status, "pending")))
+          .returning();
+        // A subscription can exist before its first charge is listed; it must not bill a cancelled order.
+        if (cancelled?.asaasSubscriptionId) await endSubscription(cancelled);
       }
     });
     if (done) result.settled += 1;
@@ -370,6 +383,13 @@ export async function reconcilePayments(now = new Date()) {
       result.expired += 1;
     });
   }
+
+  const unsent = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.status, "confirmed"), isNull(orders.confirmationEmailAt), gt(orders.confirmedAt, new Date(now.getTime() - 7 * 86_400_000))))
+    .limit(20);
+  if (mailConfigured()) for (const { id } of unsent) await sendConfirmation(id);
 
   await db.execute(sql`delete from rate_limits where window_start < now() - interval '1 day'`);
   return result;

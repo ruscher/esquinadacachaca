@@ -23,6 +23,8 @@ export const users = pgTable("users", {
   totpEnabledAt: at("totp_enabled_at"),
   // Last accepted TOTP time step: a code is never accepted twice.
   totpLastStep: integer("totp_last_step"),
+  // Set with a provisional password; the panel admits only the password change until cleared.
+  passwordChangeRequired: boolean("password_change_required").notNull().default(false),
   active: boolean().notNull().default(true),
   lastLoginAt: at("last_login_at"),
   createdAt: createdAt(),
@@ -345,6 +347,8 @@ export const refunds = pgTable("refunds", {
   amountCents: integer("amount_cents").notNull(),
   reason: text().notNull(),
   requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  // Empty while the gateway call is in flight or its outcome is unknown.
+  settledAt: at("settled_at"),
   createdAt: createdAt(),
 });
 

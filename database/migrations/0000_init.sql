@@ -144,6 +144,9 @@ CREATE TABLE "orders" (
 	"kind" "order_kind" NOT NULL,
 	"activity_id" uuid,
 	"description" text NOT NULL,
+	"contact_name" text NOT NULL,
+	"contact_email" text NOT NULL,
+	"contact_phone" text,
 	"amount_cents" integer NOT NULL,
 	"installments" integer DEFAULT 1 NOT NULL,
 	"billing_type" "billing_type" NOT NULL,
@@ -265,6 +268,7 @@ CREATE TABLE "refunds" (
 	"amount_cents" integer NOT NULL,
 	"reason" text NOT NULL,
 	"requested_by" uuid,
+	"settled_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -293,6 +297,7 @@ CREATE TABLE "users" (
 	"totp_secret" text,
 	"totp_enabled_at" timestamp with time zone,
 	"totp_last_step" integer,
+	"password_change_required" boolean DEFAULT false NOT NULL,
 	"active" boolean DEFAULT true NOT NULL,
 	"last_login_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,

@@ -1,10 +1,10 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { db } from "../../src/db";
-import { activities, customers, orders, paymentEvents, payments, users } from "../../src/db/schema";
+import { activities, customers, orders, paymentEvents, payments, refunds, users } from "../../src/db/schema";
 import { type CheckoutInput, CheckoutRefused, checkoutSchema, startActivityCheckout, startClubCheckout } from "../../src/lib/checkout";
 import { parseForm } from "../../src/lib/forms";
-import { refundCharge } from "../../src/lib/order-admin";
+import { closeCancelledActivity, refundCharge } from "../../src/lib/order-admin";
 import { applyPayment, processEvent, reconcilePayments, storeEvent } from "../../src/lib/payment-sync";
 import { POST as webhook } from "../../src/pages/api/asaas/webhook";
 import { FAKE_ASAAS_PORT } from "../../vitest.config";
@@ -310,6 +310,72 @@ describe("payment state", () => {
     const replay = await pay(charge.asaasPaymentId);
     expect(replay).toBeNull();
     expect((await orderByCode(code)).status).toBe("cancelled");
+  });
+
+  test("a refunded Clube order ends its subscription", async () => {
+    const { code } = await startClubCheckout(buyer(), ORIGIN);
+    const order = await orderByCode(code);
+    await pay((await chargeOf(order.id)).asaasPaymentId);
+    const paid = await chargeOf(order.id);
+    await refundCharge(order.id, paid.id, paid.valueCents, "Desistência no prazo legal", staffId);
+    expect((await orderByCode(code)).status).toBe("refunded");
+    expect(gateway.subscriptions.get(order.asaasSubscriptionId ?? "")?.deleted).toBe(true);
+  });
+
+  test("an overdue first Clube charge leaves the sign-up to reconciliation", async () => {
+    const { code } = await startClubCheckout(buyer(), ORIGIN);
+    const order = await orderByCode(code);
+    await pay((await chargeOf(order.id)).asaasPaymentId, "OVERDUE");
+    expect((await orderByCode(code)).status).toBe("pending");
+    expect(gateway.subscriptions.get(order.asaasSubscriptionId ?? "")?.deleted).toBe(false);
+  });
+
+  test("a Clube charge paid after the membership ended needs a person", async () => {
+    const { code } = await startClubCheckout(buyer(), ORIGIN);
+    const order = await orderByCode(code);
+    await db.update(orders).set({ status: "cancelled" }).where(eq(orders.id, order.id));
+    const transition = await pay((await chargeOf(order.id)).asaasPaymentId);
+    expect(transition?.to).toBe("conflict");
+  });
+
+  test("one CPF cannot hold two Clube sign-ups", async () => {
+    const member = buyer();
+    await startClubCheckout(member, ORIGIN);
+    await expect(startClubCheckout({ ...member, email: "outra@example.com" }, ORIGIN)).rejects.toThrow(CheckoutRefused);
+  });
+
+  test("an unsettled refund blocks its amount only while its outcome can still land", async () => {
+    const activity = await openActivity();
+    const { code } = await startActivityCheckout(activity.id, buyer(), ORIGIN);
+    const order = await orderByCode(code);
+    await pay((await chargeOf(order.id)).asaasPaymentId);
+    const paid = await chargeOf(order.id);
+    const [inFlight] = await db
+      .insert(refunds)
+      .values({ paymentId: paid.id, amountCents: paid.valueCents, reason: "sem resposta", requestedBy: staffId })
+      .returning();
+    await expect(refundCharge(order.id, paid.id, paid.valueCents, "Desistência", staffId)).rejects.toThrow(/saldo/);
+    // The gateway never received it: once the window passes, its refunded total (zero) decides.
+    await db
+      .update(refunds)
+      .set({ createdAt: new Date(Date.now() - 20 * 60_000) })
+      .where(eq(refunds.id, inFlight?.id ?? ""));
+    await refundCharge(order.id, paid.id, paid.valueCents, "Desistência", staffId);
+    expect(gateway.payments.get(paid.asaasPaymentId)?.refunds).toHaveLength(1);
+  });
+
+  test("cancelling an activity closes unpaid orders and flags paid ones", async () => {
+    const activity = await openActivity();
+    const unpaid = await orderByCode((await startActivityCheckout(activity.id, buyer(), ORIGIN)).code);
+    const paidOrder = await orderByCode((await startActivityCheckout(activity.id, buyer(), ORIGIN)).code);
+    await pay((await chargeOf(paidOrder.id)).asaasPaymentId);
+    await db.update(activities).set({ status: "cancelled" }).where(eq(activities.id, activity.id));
+    expect(await closeCancelledActivity(activity.id)).toBe(1);
+    expect((await orderByCode(unpaid.code)).status).toBe("cancelled");
+    expect(gateway.payments.get((await chargeOf(unpaid.id)).asaasPaymentId)?.deleted).toBe(true);
+    const flagged = await orderByCode(paidOrder.code);
+    expect(flagged.status).toBe("conflict");
+    expect(flagged.reviewNote).toContain("Atividade cancelada");
   });
 });
 

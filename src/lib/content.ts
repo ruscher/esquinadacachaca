@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "../db";
 import { activities, founders, galleryItems, media, menuCategories, menuItems, pages, partners, postCategories, posts } from "../db/schema";
 import { PICTURE_COLUMNS, type Picture, picturesById } from "./media";
@@ -31,6 +31,29 @@ export async function getGallery(album: "espaco" | "momentos", limit?: number) {
     .where(and(eq(galleryItems.album, album), eq(galleryItems.published, true)))
     .orderBy(asc(galleryItems.sortOrder));
   return limit ? query.limit(limit) : query;
+}
+
+/** True when a post went live or an activity started, ended or closed registration since `since`. */
+export async function clockChangedContent(since: Date): Promise<boolean> {
+  const now = new Date();
+  const [post] = await db
+    .select({ id: posts.id })
+    .from(posts)
+    .where(and(gt(posts.publishedAt, since), lte(posts.publishedAt, now)))
+    .limit(1);
+  if (post) return true;
+  const [activity] = await db
+    .select({ id: activities.id })
+    .from(activities)
+    .where(
+      or(
+        and(gt(activities.startsAt, since), lte(activities.startsAt, now)),
+        and(gt(activities.endsAt, since), lte(activities.endsAt, now)),
+        and(gt(activities.registrationClosesAt, since), lte(activities.registrationClosesAt, now)),
+      ),
+    )
+    .limit(1);
+  return Boolean(activity);
 }
 
 /* ---------- Pingou Notícia ---------- */

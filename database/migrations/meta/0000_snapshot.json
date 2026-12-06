@@ -1,5 +1,5 @@
 {
-  "id": "fbceb12d-7487-4690-b469-b93bfc646460",
+  "id": "d4ec6d6d-c4b4-415e-81e4-8cec1806fe26",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -993,6 +993,24 @@
           "primaryKey": false,
           "notNull": true
         },
+        "contact_name": {
+          "name": "contact_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contact_email": {
+          "name": "contact_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contact_phone": {
+          "name": "contact_phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "amount_cents": {
           "name": "amount_cents",
           "type": "integer",
@@ -1911,6 +1929,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "settled_at": {
+          "name": "settled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2127,6 +2151,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "password_change_required": {
+          "name": "password_change_required",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "active": {
           "name": "active",

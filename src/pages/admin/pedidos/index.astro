@@ -2,7 +2,7 @@
 import { and, desc, eq, ilike, or, type SQL } from "drizzle-orm";
 import OrderStatus from "../../../components/admin/OrderStatus.astro";
 import { db } from "../../../db";
-import { customers, orders } from "../../../db/schema";
+import { orders } from "../../../db/schema";
 import Admin from "../../../layouts/Admin.astro";
 import { flashFrom, guard } from "../../../lib/admin";
 import { formatMoney, formatShortDateTime } from "../../../lib/format";
@@ -21,13 +21,12 @@ if (status) conditions.push(eq(orders.status, status));
 if (kind) conditions.push(eq(orders.kind, kind));
 if (search) {
   const pattern = `%${search.replace(/[%_\\]/g, (char) => `\\${char}`)}%`;
-  const match = or(ilike(orders.code, pattern), ilike(customers.name, pattern), ilike(customers.email, pattern), ilike(orders.description, pattern));
+  const match = or(ilike(orders.code, pattern), ilike(orders.contactName, pattern), ilike(orders.contactEmail, pattern), ilike(orders.description, pattern));
   if (match) conditions.push(match);
 }
 const rows = await db
-  .select({ order: orders, customer: customers })
+  .select({ order: orders })
   .from(orders)
-  .innerJoin(customers, eq(customers.id, orders.customerId))
   .where(and(...conditions))
   .orderBy(desc(orders.createdAt))
   .limit(200);
@@ -72,10 +71,10 @@ const LABEL = {
           rows.length === 0 ? (
             <tr><td colspan="7">Nenhum pedido encontrado.</td></tr>
           ) : (
-            rows.map(({ order, customer }) => (
+            rows.map(({ order }) => (
               <tr>
                 <td><a href={`/admin/pedidos/${order.id}`}>{order.code}</a></td>
-                <td>{customer.name}<br /><span class="muted-small">{customer.email}</span></td>
+                <td>{order.contactName}<br /><span class="muted-small">{order.contactEmail}</span></td>
                 <td>{order.description}</td>
                 <td class="num">{formatMoney(order.amountCents)}{order.kind === "club" && "/mês"}</td>
                 <td>{{ PIX: "Pix", CREDIT_CARD: "Cartão", BOLETO: "Boleto" }[order.billingType]}</td>

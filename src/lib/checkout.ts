@@ -1,7 +1,7 @@
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
-import { activities, customers, orders, payments } from "../db/schema";
+import { activities, customers, orders, pages, payments } from "../db/schema";
 import {
   type AsaasPayment,
   AsaasRejected,
@@ -15,11 +15,17 @@ import {
   subscriptionsByReference,
 } from "./asaas";
 import { randomToken, sha256 } from "./crypto";
-import { brasiliaDate } from "./format";
+import { brasiliaDate, formatMoney } from "./format";
+import { mailConfigured, sendMail } from "./mail";
 import { seatsTaken } from "./seats";
 import { getSetting, type SettingValue } from "./settings";
 
-export const TERMS_VERSION = "2026-12";
+/** The terms in force are the published page; its last edit identifies the version a buyer accepted. */
+async function termsVersion(): Promise<string> {
+  const page = await db.query.pages.findFirst({ where: eq(pages.slug, "termos"), columns: { updatedAt: true } });
+  if (!page) throw new Error("The terms page is missing");
+  return page.updatedAt.toISOString();
+}
 
 /* ---------- Brazilian taxpayer ids ---------- */
 
@@ -143,6 +149,34 @@ export function orderUrl(origin: string, code: string, token: string): string {
   return new URL(`/pedido/${code}?t=${encodeURIComponent(token)}`, origin).href;
 }
 
+/**
+ * Sends the buyer the private link to the order page, the only way back to an
+ * unpaid charge once the tab is closed. A failed send is logged, never fatal.
+ */
+export async function mailOrderLink(code: string, link: string): Promise<void> {
+  const order = await db.query.orders.findFirst({ where: eq(orders.code, code) });
+  if (!order || !mailConfigured()) return;
+  const firstName = order.contactName.split(" ")[0] ?? order.contactName;
+  const hold = order.holdExpiresAt
+    ? `A vaga fica reservada até ${order.holdExpiresAt.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" })}.`
+    : "A adesão é confirmada quando o Asaas registrar o primeiro pagamento.";
+  try {
+    await sendMail({
+      to: order.contactEmail,
+      subject: `Pedido ${order.code}: ${order.description}`,
+      paragraphs: [
+        `Olá, ${firstName}!`,
+        `Recebemos seu pedido ${order.code} (${order.description}, ${formatMoney(order.amountCents)}).`,
+        hold,
+        "Pelo link abaixo você acompanha o pedido e conclui o pagamento. Não o compartilhe.",
+      ],
+      action: { label: "Ver meu pedido", url: link },
+    });
+  } catch (error) {
+    console.error(`Order link e-mail failed for order ${order.code}: ${(error as Error).message}`);
+  }
+}
+
 export async function recordPayment(orderId: string, payment: AsaasPayment): Promise<void> {
   const values = {
     orderId,
@@ -188,7 +222,7 @@ async function abandon(orderId: string, note: string): Promise<void> {
  * methods come only from the database; the form supplies who pays and how.
  */
 export async function startActivityCheckout(activityId: string, input: CheckoutInput, origin: string): Promise<CheckoutResult> {
-  const paymentSettings = await getSetting("payments");
+  const [paymentSettings, terms] = await Promise.all([getSetting("payments"), termsVersion()]);
   const token = randomToken();
   const now = new Date();
 
@@ -211,7 +245,7 @@ export async function startActivityCheckout(activityId: string, input: CheckoutI
       .where(and(eq(orders.activityId, activity.id), eq(orders.customerId, customer.id), eq(orders.status, "pending"), gt(orders.holdExpiresAt, now)));
     if (openHold)
       throw new CheckoutRefused(
-        "Já existe uma reserva em aberto para este CPF/CNPJ nesta atividade. Conclua o pagamento pelo link recebido ou aguarde o prazo.",
+        "Já existe uma reserva em aberto para este CPF/CNPJ nesta atividade. Conclua o pagamento pelo link enviado por e-mail ou aguarde o prazo da reserva.",
       );
     const [created] = await tx
       .insert(orders)
@@ -227,7 +261,7 @@ export async function startActivityCheckout(activityId: string, input: CheckoutI
         billingType: input.billingType,
         holdExpiresAt: holdUntil(input.billingType, paymentSettings, now),
         accessTokenHash: sha256(token),
-        termsVersion: TERMS_VERSION,
+        termsVersion: terms,
         termsAcceptedAt: now,
         adultConfirmed: true,
       })
@@ -278,7 +312,7 @@ export async function startActivityCheckout(activityId: string, input: CheckoutI
 
 /** Opens a monthly Clube subscription; the first charge is due today. */
 export async function startClubCheckout(input: CheckoutInput, origin: string): Promise<CheckoutResult> {
-  const [club, paymentSettings] = await Promise.all([getSetting("club"), getSetting("payments")]);
+  const [club, paymentSettings, terms] = await Promise.all([getSetting("club"), getSetting("payments"), termsVersion()]);
   if (!club.enabled) throw new CheckoutRefused("As adesões ao Clube estão fechadas no momento.");
   if (!availableMethods(paymentSettings, null).includes(input.billingType)) throw new CheckoutRefused("Forma de pagamento indisponível.");
   if (input.installments !== 1) throw new CheckoutRefused("A assinatura é cobrada mês a mês, sem parcelamento.");
@@ -287,6 +321,11 @@ export async function startClubCheckout(input: CheckoutInput, origin: string): P
 
   const order = await db.transaction(async (tx) => {
     const customer = await findOrCreateCustomer(tx, input);
+    const [membership] = await tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(eq(orders.kind, "club"), eq(orders.customerId, customer.id), inArray(orders.status, ["pending", "confirmed"])));
+    if (membership) throw new CheckoutRefused("Já existe uma adesão ao Clube para este CPF/CNPJ. Use o link enviado por e-mail ou fale conosco.");
     const [created] = await tx
       .insert(orders)
       .values({
@@ -298,7 +337,7 @@ export async function startClubCheckout(input: CheckoutInput, origin: string): P
         amountCents: club.priceCents,
         billingType: input.billingType,
         accessTokenHash: sha256(token),
-        termsVersion: TERMS_VERSION,
+        termsVersion: terms,
         termsAcceptedAt: now,
         adultConfirmed: true,
       })

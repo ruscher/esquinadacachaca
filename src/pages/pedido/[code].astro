@@ -42,7 +42,7 @@ const STATUS: Record<typeof order.status, { title: string; text: string; tone: "
   pending: { title: "Aguardando pagamento", text: "Assim que o Asaas confirmar o pagamento, esta página e o seu e-mail serão atualizados.", tone: "wait" },
   confirmed: {
     title: order.kind === "club" ? "Assinatura confirmada" : "Inscrição confirmada",
-    text: "Pagamento confirmado. Enviamos os detalhes para o seu e-mail.",
+    text: order.confirmationEmailAt ? "Pagamento confirmado. Enviamos os detalhes para o seu e-mail." : "Pagamento confirmado. Guarde o código deste pedido.",
     tone: "ok",
   },
   expired: {
@@ -53,8 +53,8 @@ const STATUS: Record<typeof order.status, { title: string; text: string; tone: "
   cancelled: { title: "Pedido cancelado", text: "Este pedido foi cancelado.", tone: "stop" },
   refunded: { title: "Pagamento reembolsado", text: "O valor foi devolvido pelo mesmo meio de pagamento.", tone: "stop" },
   conflict: {
-    title: "Pagamento recebido, vaga em análise",
-    text: "Seu pagamento chegou depois que as vagas se esgotaram. Nossa equipe vai entrar em contato para oferecer uma nova data ou o reembolso integral.",
+    title: "Pagamento recebido, em análise",
+    text: "Recebemos seu pagamento, mas o pedido precisa de uma conferência da nossa equipe. Entraremos em contato para confirmar a participação ou fazer o reembolso integral.",
     tone: "wait",
   },
 };
