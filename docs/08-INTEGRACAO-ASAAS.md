@@ -45,7 +45,7 @@ Como cada evento só dispara a leitura do estado atual da cobrança, eventos dup
 
 ## Conciliação (cron)
 
-`GET /api/cron/payments` com `Authorization: Bearer $CRON_SECRET`, agendado a cada 15 min em `vercel.json` (no plano Hobby da Vercel o cron roda uma vez por dia: ver `15-DEPLOY-VERCEL.md`). Ele reprocessa eventos pendentes, expira reservas vencidas apagando a cobrança aberta (assim um Pix atrasado não chega depois), resolve pedidos cuja criação de cobrança teve resultado incerto e encerra adesões ao Clube sem o primeiro pagamento em 3 dias.
+`GET /api/cron/payments` com `Authorization: Bearer $CRON_SECRET`, agendado em `vercel.json` uma vez por dia, o limite do plano Hobby (no plano Pro, a cada 15 min: ver `15-DEPLOY-VERCEL.md`). Ele reprocessa eventos pendentes, expira reservas vencidas apagando a cobrança aberta (assim um Pix atrasado não chega depois), resolve pedidos cuja criação de cobrança teve resultado incerto e encerra adesões ao Clube sem o primeiro pagamento em 3 dias.
 
 ## Situação
 
