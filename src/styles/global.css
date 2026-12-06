@@ -471,6 +471,7 @@
 }
 .field {
   display: grid;
+  align-content: start;
   gap: 0.4rem;
 }
 .field label,

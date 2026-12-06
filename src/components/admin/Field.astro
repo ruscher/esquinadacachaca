@@ -10,10 +10,26 @@ interface Props {
   required?: boolean;
   rows?: number;
   maxlength?: number;
+  minlength?: number;
   placeholder?: string;
+  autocomplete?: string;
 }
 
-const { label, name, type = "text", value, options = [], hint, error, required = false, rows = 6, maxlength, placeholder } = Astro.props;
+const {
+  label,
+  name,
+  type = "text",
+  value,
+  options = [],
+  hint,
+  error,
+  required = false,
+  rows = 6,
+  maxlength,
+  minlength,
+  placeholder,
+  autocomplete,
+} = Astro.props;
 const id = `field-${name}`;
 const describedBy = [hint ? `${id}-hint` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined;
 const text = value === null || value === undefined || typeof value === "boolean" ? "" : String(value);
@@ -59,7 +75,9 @@ const text = value === null || value === undefined || typeof value === "boolean"
           value={text}
           required={required}
           maxlength={maxlength}
+          minlength={minlength}
           placeholder={placeholder}
+          autocomplete={autocomplete}
           step={type === "number" ? "any" : undefined}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={describedBy}

@@ -25,6 +25,7 @@ const FLASH_TEXT: Record<string, string> = {
   reembolsado: "Reembolso solicitado ao Asaas.",
   cancelado: "Pedido cancelado.",
   revogado: "Sessões encerradas.",
+  senha: "Senha alterada. As suas outras sessões foram encerradas.",
   "atividade-cancelada": "Atividade cancelada. Os pedidos pagos abaixo precisam de reembolso ou de nova data.",
 };
 
