@@ -23,8 +23,8 @@ async function newUser() {
   return user;
 }
 
-describe("password change", () => {
-  // Guards: security refusal: a stolen session cannot keep guessing the current password.
+// Each attempt runs scrypt (about 0.3 s), so these tests need more than the default 5 s.
+describe("password change", { timeout: 20_000 }, () => {
   test("wrong current passwords lock the change after five attempts", async () => {
     const user = await newUser();
     for (let attempt = 1; attempt <= 5; attempt += 1) {
@@ -32,6 +32,15 @@ describe("password change", () => {
       expect(result).toMatchObject({ ok: false, throttled: false, errors: { current: expect.any(String) } });
     }
     expect(await changePassword(user.id, undefined, { current: CURRENT, next: NEXT, confirm: NEXT })).toEqual({ ok: false, throttled: true });
+  });
+
+  test("parallel guesses are counted before they are checked", async () => {
+    const user = await newUser();
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, index) => changePassword(user.id, undefined, { current: `palpite-errado-${index}-longo`, next: NEXT, confirm: NEXT })),
+    );
+    expect(results.filter((result) => !result.ok && !result.throttled)).toHaveLength(5);
+    expect(results.filter((result) => !result.ok && result.throttled)).toHaveLength(3);
   });
 
   test("typos in the new password never lock the owner out", async () => {

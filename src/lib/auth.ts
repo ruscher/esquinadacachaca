@@ -4,7 +4,7 @@ import { and, eq, gt, isNull, lt, ne, or } from "drizzle-orm";
 import { db } from "../db";
 import { auditLogs, sessions, users } from "../db/schema";
 import { hashPassword, randomToken, sha256, unseal, verifyPassword, verifyTotp } from "./crypto";
-import { allowHit, clearHits, isLimited } from "./rate-limit";
+import { allowHit, clearHits } from "./rate-limit";
 
 export type Role = (typeof users.$inferSelect)["role"];
 export type Permission = "content" | "activities" | "messages" | "orders" | "finance" | "refunds" | "users" | "audit";
@@ -51,17 +51,17 @@ export type LoginResult = { ok: true; needsTotp: boolean } | { ok: false; reason
 
 export async function login(context: APIContext, emailInput: string, password: string): Promise<LoginResult> {
   const email = normalizeEmail(emailInput);
-  // Per IP every attempt counts; per account only failures, which a successful
-  // sign-in clears. Ten failures lock the account for 15 minutes, even when they
-  // come from someone else: guessing spread over many addresses stops there.
+  // Each attempt is counted before the password is checked, so a burst of parallel
+  // guesses cannot slip past the limit; a successful sign-in clears the account's
+  // counter. Ten failures lock the account for 15 minutes, even when they come from
+  // someone else: guessing spread over many addresses stops there.
   const ipAllowed = await allowHit("login-ip", context.clientAddress, 30, 15 * 60);
-  if (!ipAllowed || (await isLimited("login-email", email, 10, 15 * 60))) return { ok: false, reason: "throttled" };
+  if (!ipAllowed || !(await allowHit("login-email", email, 10, 15 * 60))) return { ok: false, reason: "throttled" };
 
   const user = await db.query.users.findFirst({ where: eq(users.email, email) });
   dummyHash ??= hashPassword(randomToken());
   const valid = await verifyPassword(password, user?.passwordHash ?? (await dummyHash));
   if (!user || !valid || !user.active) {
-    await allowHit("login-email", email, 10, 15 * 60);
     if (user) await db.insert(auditLogs).values({ userId: user.id, action: "login.fail", entity: "user", entityId: user.id });
     return { ok: false, reason: "invalid" };
   }
