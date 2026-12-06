@@ -56,6 +56,7 @@ if (Astro.request.method === "POST") {
         .update(galleryItems)
         .set({ caption: caption || null, sortOrder, album, published: Boolean(published) })
         .where(eq(galleryItems.id, id));
+      await audit(Astro, "gallery.update", "gallery", id, { album, published: Boolean(published) });
       await purgePublicPages(Astro);
       return redirectWithFlash("/admin/galeria", "salvo");
     }

@@ -1,15 +1,17 @@
 import { defineMiddleware } from "astro:middleware";
-import { readSession } from "./lib/auth";
+import { can, readSession } from "./lib/auth";
 
 // Admin routes reachable without a full session (sign-in and password reset).
 const PUBLIC_ADMIN_ROUTES = new Set(["/admin/entrar", "/admin/recuperar-senha", "/admin/redefinir-senha"]);
 const SECOND_FACTOR_ROUTE = "/admin/entrar/verificacao";
 const ENROLL_ROUTE = "/admin/conta/2fa";
+const SIGN_OUT_ROUTE = "/admin/sair";
+const ACCOUNT_ROUTE = "/admin/conta";
 
 /**
  * Authenticates every admin route by its route pattern (not the raw path, so
  * encoded or aliased paths cannot slip past) and adds the security headers
- * that the CSP meta tag cannot carry.
+ * Astro's CSP does not cover.
  */
 export const onRequest = defineMiddleware(async (context, next) => {
   const pattern = context.routePattern;
@@ -22,10 +24,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (!PUBLIC_ADMIN_ROUTES.has(pattern)) {
       if (!session) return context.redirect(`/admin/entrar?voltar=${encodeURIComponent(context.url.pathname)}`, 303);
       const needsSecondFactor = session.user.totpEnabledAt !== null && !session.mfaPassed;
-      if (needsSecondFactor && pattern !== SECOND_FACTOR_ROUTE) return context.redirect(SECOND_FACTOR_ROUTE, 303);
-      // Administrators must enroll a second factor before using the panel.
-      const mustEnroll = session.user.role === "admin" && session.user.totpEnabledAt === null;
-      if (mustEnroll && pattern !== ENROLL_ROUTE && pattern !== "/admin/sair") return context.redirect(ENROLL_ROUTE, 303);
+      if (needsSecondFactor && pattern !== SECOND_FACTOR_ROUTE && pattern !== SIGN_OUT_ROUTE) return context.redirect(SECOND_FACTOR_ROUTE, 303);
+      if (session.user.passwordChangeRequired && pattern !== ACCOUNT_ROUTE && pattern !== SIGN_OUT_ROUTE) return context.redirect(ACCOUNT_ROUTE, 303);
+      // Roles that can move money must enroll a second factor before using the panel.
+      const mustEnroll = can(session.user.role, "refunds") && session.user.totpEnabledAt === null;
+      if (mustEnroll && pattern !== ENROLL_ROUTE && pattern !== SIGN_OUT_ROUTE) return context.redirect(ENROLL_ROUTE, 303);
     }
   }
 

@@ -28,12 +28,18 @@ if (Astro.request.method === "POST") {
   const result = parseForm(await Astro.request.formData(), schema);
   values = result.values;
   if (result.ok) {
-    // A one-time password shown once; the person changes it at first sign-in.
+    // Shown once; the panel admits only the password change until the person sets their own.
     const password = randomToken(15);
     try {
       const [row] = await db
         .insert(users)
-        .values({ name: result.data.name, email: normalizeEmail(result.data.email), role: result.data.role, passwordHash: await hashPassword(password) })
+        .values({
+          name: result.data.name,
+          email: normalizeEmail(result.data.email),
+          role: result.data.role,
+          passwordHash: await hashPassword(password),
+          passwordChangeRequired: true,
+        })
         .returning({ id: users.id, email: users.email });
       await audit(Astro, "user.create", "user", row?.id ?? null, { role: result.data.role });
       created = { email: row?.email ?? "", password };

@@ -1,7 +1,7 @@
 /**
  * Creates the first administrator: `pnpm admin:create email@dominio "Nome"`.
- * Prints a one-time password; the panel then requires a new password change
- * by choice and enrollment of two-step verification before anything else.
+ * Prints a one-time password; the panel then requires a new password and
+ * two-step verification before anything else.
  */
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -21,7 +21,7 @@ try {
   const password = randomToken(15);
   await drizzle(client, { schema })
     .insert(schema.users)
-    .values({ email: email.trim().toLowerCase(), name, role: "admin", passwordHash: await hashPassword(password) });
+    .values({ email: email.trim().toLowerCase(), name, role: "admin", passwordHash: await hashPassword(password), passwordChangeRequired: true });
   console.log(`Administrador criado: ${email}\nSenha provisória (exibida uma única vez): ${password}`);
 } finally {
   await client.end();

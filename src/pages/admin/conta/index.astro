@@ -26,7 +26,7 @@ if (Astro.request.method === "POST") {
     if (!error) {
       await db
         .update(users)
-        .set({ passwordHash: await hashPassword(next) })
+        .set({ passwordHash: await hashPassword(next), passwordChangeRequired: false })
         .where(eq(users.id, sessionUser.id));
       await revokeUserSessions(sessionUser.id, currentSessionId);
       await audit(Astro, "password.change", "user", sessionUser.id);

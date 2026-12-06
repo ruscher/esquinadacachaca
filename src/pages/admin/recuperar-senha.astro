@@ -1,6 +1,6 @@
 ---
 import Admin from "../../layouts/Admin.astro";
-import { MailNotConfigured } from "../../lib/mail";
+import { mailConfigured } from "../../lib/mail";
 import { requestPasswordReset } from "../../lib/password-reset";
 import { allowHit } from "../../lib/rate-limit";
 
@@ -10,14 +10,11 @@ if (Astro.request.method === "POST") {
   const email = String(form.get("email") ?? "").slice(0, 254);
   if (!(await allowHit("password-reset", Astro.clientAddress, 5, 3600))) {
     message = { kind: "error", text: "Muitos pedidos. Tente novamente mais tarde." };
+  } else if (!mailConfigured()) {
+    message = { kind: "error", text: "O envio de e-mails ainda não está configurado. Peça a um administrador para redefinir sua senha." };
   } else {
-    try {
-      await requestPasswordReset(email, Astro.url.origin);
-      message = { kind: "ok", text: "Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha." };
-    } catch (error) {
-      if (!(error instanceof MailNotConfigured)) throw error;
-      message = { kind: "error", text: "O envio de e-mails ainda não está configurado. Peça a um administrador para redefinir sua senha." };
-    }
+    await requestPasswordReset(email, (Astro.site ?? Astro.url).origin);
+    message = { kind: "ok", text: "Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha." };
   }
 }
 ---

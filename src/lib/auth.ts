@@ -2,7 +2,7 @@ import { SESSION_SECRET } from "astro:env/server";
 import type { APIContext, AstroCookieSetOptions } from "astro";
 import { and, eq, gt, isNull, lt, ne, or } from "drizzle-orm";
 import { db } from "../db";
-import { sessions, users } from "../db/schema";
+import { auditLogs, sessions, users } from "../db/schema";
 import { hashPassword, randomToken, sha256, unseal, verifyPassword, verifyTotp } from "./crypto";
 import { allowHit, clearHits, isLimited } from "./rate-limit";
 
@@ -27,12 +27,12 @@ export function can(role: Role, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role].includes(permission);
 }
 
-export type SessionUser = Pick<typeof users.$inferSelect, "id" | "email" | "name" | "role" | "totpEnabledAt">;
+export type SessionUser = Pick<typeof users.$inferSelect, "id" | "email" | "name" | "role" | "totpEnabledAt" | "passwordChangeRequired">;
 
 const ABSOLUTE_LIFETIME_MS = 12 * 60 * 60 * 1000;
 const IDLE_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 // A dummy hash keeps the response time of unknown e-mails equal to wrong passwords.
-// Computed on the first sign-in, not at import: scrypt costs 128 MiB and ~0.3 s.
+// Lazy, because scrypt costs 128 MiB and ~0.3 s and most requests never sign in.
 let dummyHash: Promise<string> | null = null;
 
 function cookieName(url: URL): string {
@@ -51,8 +51,9 @@ export type LoginResult = { ok: true; needsTotp: boolean } | { ok: false; reason
 
 export async function login(context: APIContext, emailInput: string, password: string): Promise<LoginResult> {
   const email = normalizeEmail(emailInput);
-  // Per IP every attempt counts; per account only failures, so a stranger who
-  // knows an e-mail cannot lock its owner out with cheap requests.
+  // Per IP every attempt counts; per account only failures, which a successful
+  // sign-in clears. Ten failures lock the account for 15 minutes, even when they
+  // come from someone else: guessing spread over many addresses stops there.
   const ipAllowed = await allowHit("login-ip", context.clientAddress, 30, 15 * 60);
   if (!ipAllowed || (await isLimited("login-email", email, 10, 15 * 60))) return { ok: false, reason: "throttled" };
 
@@ -61,12 +62,14 @@ export async function login(context: APIContext, emailInput: string, password: s
   const valid = await verifyPassword(password, user?.passwordHash ?? (await dummyHash));
   if (!user || !valid || !user.active) {
     await allowHit("login-email", email, 10, 15 * 60);
+    if (user) await db.insert(auditLogs).values({ userId: user.id, action: "login.fail", entity: "user", entityId: user.id });
     return { ok: false, reason: "invalid" };
   }
 
   await clearHits("login-email", email);
   await createSession(context, user.id, false);
   await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
+  await db.insert(auditLogs).values({ userId: user.id, action: "login", entity: "user", entityId: user.id });
   return { ok: true, needsTotp: user.totpEnabledAt !== null };
 }
 
@@ -96,7 +99,7 @@ export async function readSession(context: APIContext): Promise<ActiveSession | 
   if (!row) return null;
   const user = await db.query.users.findFirst({
     where: and(eq(users.id, row.userId), eq(users.active, true)),
-    columns: { id: true, email: true, name: true, role: true, totpEnabledAt: true },
+    columns: { id: true, email: true, name: true, role: true, totpEnabledAt: true, passwordChangeRequired: true },
   });
   if (!user) return null;
   if (now.getTime() - row.lastSeenAt.getTime() > 60_000) {

@@ -6,20 +6,27 @@ import { sessions, users } from "../../../db/schema";
 import Admin from "../../../layouts/Admin.astro";
 import { guard } from "../../../lib/admin";
 import { audit } from "../../../lib/audit";
-import { newTotpSecret, seal, totpUri, unseal, verifyTotp } from "../../../lib/crypto";
+import { can } from "../../../lib/auth";
+import { newTotpSecret, seal, totpUri, unseal, verifyPassword, verifyTotp } from "../../../lib/crypto";
+import { allowHit } from "../../../lib/rate-limit";
 
 const sessionUser = guard(Astro, null);
 if (sessionUser instanceof Response) return sessionUser;
 const user = await db.query.users.findFirst({ where: eq(users.id, sessionUser.id) });
 if (!user) return Astro.redirect("/admin/entrar", 303);
 
+// Roles that can move money keep the second factor (the middleware enforces enrollment).
+const required = can(user.role, "refunds");
 let error: string | null = null;
 let enabled = user.totpEnabledAt !== null;
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
   const intent = String(form.get("intent") ?? "");
   const code = String(form.get("code") ?? "").replace(/\s/g, "");
-  if (intent === "confirm" && user.totpSecret && !enabled) {
+  // Shares the sign-in verification limit, so a stolen session cannot guess codes here.
+  if (!(await allowHit("totp", user.id, 6, 15 * 60))) {
+    error = "Muitas tentativas. Aguarde 15 minutos.";
+  } else if (intent === "confirm" && user.totpSecret && !enabled) {
     const step = verifyTotp(unseal(user.totpSecret, SESSION_SECRET), code);
     if (step === null) {
       error = "Código inválido. Confira a hora do celular e digite o código atual.";
@@ -30,9 +37,10 @@ if (Astro.request.method === "POST") {
       await audit(Astro, "2fa.enable", "user", user.id);
       return Astro.redirect("/admin?ok=salvo", 303);
     }
-  } else if (intent === "disable" && enabled && user.role !== "admin" && user.totpSecret) {
-    if (verifyTotp(unseal(user.totpSecret, SESSION_SECRET), code) === null) {
-      error = "Código inválido.";
+  } else if (intent === "disable" && enabled && !required && user.totpSecret) {
+    const passwordValid = await verifyPassword(String(form.get("password") ?? ""), user.passwordHash);
+    if (!passwordValid || verifyTotp(unseal(user.totpSecret, SESSION_SECRET), code) === null) {
+      error = "Senha ou código inválido.";
     } else {
       await db.update(users).set({ totpEnabledAt: null, totpSecret: null, totpLastStep: null }).where(eq(users.id, user.id));
       await audit(Astro, "2fa.disable", "user", user.id);
@@ -63,11 +71,15 @@ const grouped = secret?.match(/.{1,4}/g)?.join(" ") ?? "";
     enabled ? (
       <section class="panel">
         <p>A verificação em duas etapas está ativa nesta conta.</p>
-        {user.role === "admin" ? (
-          <p class="muted-small">Contas de administração não podem desativá-la.</p>
+        {required ? (
+          <p class="muted-small">Contas com acesso a pagamentos não podem desativá-la.</p>
         ) : (
           <form method="post" class="form-grid">
             <input type="hidden" name="intent" value="disable" />
+            <div class="field">
+              <label for="password">Senha</label>
+              <input id="password" name="password" type="password" autocomplete="current-password" required />
+            </div>
             <div class="field">
               <label for="code">Código atual para desativar</label>
               <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required />
@@ -78,7 +90,7 @@ const grouped = secret?.match(/.{1,4}/g)?.join(" ") ?? "";
       </section>
     ) : (
       <section class="panel">
-        {user.role === "admin" && <p class="notice notice--warning">Contas de administração precisam ativar a verificação em duas etapas antes de usar o painel.</p>}
+        {required && <p class="notice notice--warning">Contas com acesso a pagamentos precisam ativar a verificação em duas etapas antes de usar o painel.</p>}
         <ol class="steps">
           <li>Instale um aplicativo autenticador (Google Authenticator, Microsoft Authenticator, 1Password, Aegis…).</li>
           <li>

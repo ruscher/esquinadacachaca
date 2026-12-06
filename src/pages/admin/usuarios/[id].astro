@@ -38,7 +38,7 @@ if (Astro.request.method === "POST") {
     newPassword = randomToken(15);
     await db
       .update(users)
-      .set({ passwordHash: await hashPassword(newPassword) })
+      .set({ passwordHash: await hashPassword(newPassword), passwordChangeRequired: true })
       .where(eq(users.id, target.id));
     await revokeUserSessions(target.id);
     await audit(Astro, "user.reset_password", "user", target.id);
