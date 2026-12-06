@@ -24,7 +24,7 @@
 | #   | Pendência                                                                                      | Quando                        |
 | --- | ---------------------------------------------------------------------------------------------- | ----------------------------- |
 | 15  | Overrides `cross-spawn ^7.1.1` e `minimatch ^11.0.10` (versões corrigidas com menos de 7 dias) | Após 06/12/2026               |
-| 16  | Testes em Safari/iOS (WebKit não roda neste Manjaro)                                           | Em CI Ubuntu ou aparelho real |
+| 16  | Testes em Safari/iOS (o WebKit do Playwright exige `libicu74`)                                 | Em CI Ubuntu ou aparelho real |
 | 17  | Teste com leitores de tela (NVDA, VoiceOver, TalkBack)                                         | Antes do lançamento           |
 | 18  | Lighthouse/PageSpeed e dados de campo                                                          | Após publicar                 |
 | 19  | Envio real de fotos pelo Vercel Blob                                                           | Após criar o Blob Store       |

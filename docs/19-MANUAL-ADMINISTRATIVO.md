@@ -4,7 +4,7 @@ Endereço: `https://esquinadacachacadf.com.br/admin`
 
 ## Acesso
 
-1. Entre com e-mail e senha. Na primeira vez, contas de **Administração** precisam ativar a verificação em duas etapas: instale um aplicativo autenticador (Google Authenticator, Microsoft Authenticator, 1Password), toque no link ou digite a chave mostrada e confirme com o código de 6 dígitos.
+1. Entre com e-mail e senha. Na primeira vez, troque a senha provisória; contas de **Administração** e **Financeiro** precisam ativar a verificação em duas etapas: instale um aplicativo autenticador (Google Authenticator, Microsoft Authenticator, 1Password), toque no link ou digite a chave mostrada e confirme com o código de 6 dígitos.
 2. Nos acessos seguintes, depois da senha, digite o código do aplicativo.
 3. Esqueceu a senha: "Esqueci minha senha" envia um link válido por 1 hora (exige o e-mail configurado). Sem e-mail configurado, um administrador gera uma senha provisória em Usuários.
 4. Perdeu o celular: um administrador usa "Redefinir 2 etapas" no seu usuário.
@@ -28,6 +28,7 @@ Endereço: `https://esquinadacachacadf.com.br/admin`
 - **Pedido "Pago sem vaga":** alguém pagou depois que a reserva expirou e as vagas acabaram. Abra o pedido e escolha "Liberar vaga extra e confirmar" ou faça o reembolso.
 - **Reembolsar:** Pedido → Reembolso → valor (total ou parcial), motivo, confirmar. O Asaas devolve pelo mesmo meio.
 - **Cancelar pedido pendente:** Pedido → marcar a confirmação → Cancelar (remove a cobrança aberta no Asaas).
+- **Cancelar uma atividade:** mude a situação para Cancelada. Pedidos sem pagamento são cancelados e perdem a cobrança; os pagos aparecem em Pedidos como "aguardando decisão" para reembolso ou nova data.
 - **Encerrar assinatura do Clube:** Pedido do Clube → Encerrar assinatura.
 - **Cardápio:** crie categorias e depois os itens (descrição, harmonização, preço opcional, foto, disponível). Use `/cardapio` no QR Code das mesas.
 - **Fotografias:** envie fotos com uma descrição do que aparece (para quem usa leitor de tela). Ajuste o ponto focal se o recorte cortar algo importante. "Substituir" troca o arquivo em todas as páginas que usam a foto.

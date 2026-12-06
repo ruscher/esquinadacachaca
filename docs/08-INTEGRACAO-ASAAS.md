@@ -28,7 +28,7 @@ Cabeçalhos enviados: `access_token`, `Content-Type: application/json`, `User-Ag
 
 Cartão é pago na fatura hospedada do Asaas (`invoiceUrl`): o site nunca recebe número, validade ou CVV.
 
-As notificações do Asaas ao cliente ficam desligadas: o cadastro do cliente no Asaas é criado pelo primeiro comprador de um CPF e não pode ser reescrito por formulários seguintes (qualquer pessoa pode digitar um CPF). O site envia as mensagens para o contato informado em cada pedido. Por isso o SMTP é necessário antes de vender.
+As notificações do Asaas ao cliente ficam desligadas: o cadastro do cliente no Asaas é criado pelo primeiro comprador de um CPF e não pode ser reescrito por formulários seguintes (qualquer pessoa pode digitar um CPF). O site envia as mensagens para o contato informado em cada pedido. Por isso o SMTP é necessário antes de vender: sem ele o painel mostra o alerta, e o comprador só tem o link do pedido na tela em que pagou.
 
 ## Webhook
 

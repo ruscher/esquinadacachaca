@@ -2,7 +2,7 @@
 
 ## 1. Resumo
 
-O novo site da Esquina da Cachaça está implementado em `novo-site/` (branch `dev-ruscher`, 7 commits): site público editorial com a identidade do manual, 63 fotografias reais tratadas, painel administrativo com papéis e verificação em duas etapas, inscrições e assinatura do Clube com pagamento pelo Asaas, segurança e LGPD. Todos os testes automáticos passam. A publicação e os pagamentos reais dependem de contas e credenciais da cliente.
+O novo site da Esquina da Cachaça está implementado em `novo-site/` (branch `dev-ruscher`): site público editorial com a identidade do manual, 63 fotografias reais tratadas, painel administrativo com papéis e verificação em duas etapas, inscrições e assinatura do Clube com pagamento pelo Asaas, segurança e LGPD. Todos os testes automáticos passam. A publicação e os pagamentos reais dependem de contas e credenciais da cliente.
 
 ## 2. Diagnóstico do site antigo
 
@@ -40,16 +40,16 @@ Ver `00-PLANEJAMENTO-MASTER.md` e `README.md`.
 
 ## 8 a 11. Situação de pagamentos, banco, e-mail e hospedagem
 
-| Item       | Situação                                                                                     |
-| ---------- | -------------------------------------------------------------------------------------------- |
-| Pagamentos | Implementado; testado com gateway falso (14 cenários + fluxo no navegador); sandbox pendente |
-| Banco      | Esquema e migração prontos; testado em PostgreSQL 18 local; produção pendente                |
-| E-mail     | Endereço configurado no site; caixa inexistente (sem MX); SMTP pendente                      |
-| Hospedagem | Projeto pronto para a Vercel; build verificado; não publicado; site antigo segue no Netlify  |
+| Item       | Situação                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------- |
+| Pagamentos | Implementado; testado com gateway falso e fluxo no navegador; sandbox pendente              |
+| Banco      | Esquema e migração prontos; testado em PostgreSQL 18 local; produção pendente               |
+| E-mail     | Endereço configurado no site; caixa inexistente (sem MX); SMTP pendente                     |
+| Hospedagem | Projeto pronto para a Vercel; build verificado; não publicado; site antigo segue no Netlify |
 
 ## 12 a 14. Testes, desempenho e segurança
 
-66 testes de unidade/integração e 52 ponta a ponta passando (Chromium, Chromium móvel, Firefox); WebKit não executável nesta máquina. LCP de laboratório 0,6 a 2,8 s em celular emulado com rede lenta e sem compressão; CLS 0. Segurança e LGPD em `12`; `pnpm audit` com 2 pacotes de ferramentas aguardando versões maduras.
+Testes de unidade, integração e ponta a ponta passando (Chromium, Chromium móvel, Firefox); WebKit pendente (`23`). LCP de laboratório 0,6 a 2,8 s em celular emulado com rede lenta e sem compressão; CLS 0. Segurança e LGPD em `12`; `pnpm audit` com 2 pacotes de ferramentas aguardando versões maduras.
 
 ## 15. Capturas
 

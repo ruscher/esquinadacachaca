@@ -2,14 +2,14 @@
 
 ## Comandos
 
-| Comando         | O que faz                                                        | Resultado em 05/12/2026                                 |
-| --------------- | ---------------------------------------------------------------- | ------------------------------------------------------- |
-| `pnpm check`    | `astro check` (TypeScript estrito, `exactOptionalPropertyTypes`) | 0 erros, 0 avisos                                       |
-| `pnpm lint`     | Biome (lint + formatação + imports)                              | sem achados                                             |
-| `pnpm test`     | Vitest: unitários e integração (PostgreSQL + gateway falso)      | 66 de 66 passaram                                       |
-| `pnpm test:e2e` | Build de produção + Playwright                                   | 52 de 52 passaram em Chromium, Chromium móvel e Firefox |
-| `pnpm build`    | Build da Vercel                                                  | concluído                                               |
-| `pnpm audit`    | Vulnerabilidades                                                 | ver `12-SEGURANCA-E-LGPD.md`                            |
+| Comando         | O que faz                                                        | Navegadores                        |
+| --------------- | ---------------------------------------------------------------- | ---------------------------------- |
+| `pnpm check`    | `astro check` (TypeScript estrito, `exactOptionalPropertyTypes`) | 0 erros, 0 avisos                  |
+| `pnpm lint`     | Biome (lint + formatação + imports)                              | sem achados                        |
+| `pnpm test`     | Vitest: unitários e integração (PostgreSQL + gateway falso)      | –                                  |
+| `pnpm test:e2e` | Build de produção + Playwright                                   | Chromium, Chromium móvel e Firefox |
+| `pnpm build`    | Build da Vercel                                                  | concluído                          |
+| `pnpm audit`    | Vulnerabilidades                                                 | ver `12-SEGURANCA-E-LGPD.md`       |
 
 Pré-requisito para `test` e `test:e2e`: PostgreSQL local (`docker compose up -d db`). Os testes recriam bancos próprios (`esquina_test`, `esquina_e2e`); o nome precisa terminar em `_test`/`_e2e`, senão o setup se recusa.
 
@@ -17,16 +17,16 @@ Pré-requisito para `test` e `test:e2e`: PostgreSQL local (`docker compose up -d
 
 - **Unitários (43):** vetores oficiais da RFC 6238 (TOTP), hash e verificação de senha, cifra do segredo 2FA com detecção de adulteração, CPF e CNPJ (inclusive alfanumérico, com dígitos conferidos por implementação independente), valores em reais (com teste de ida e volta sobre 2.000 valores gerados), texto rico contra 5 entradas hostis, CSV contra fórmulas, slugs.
 - **Integração (23):** pagamentos (18, ver `10-TESTES-FINANCEIROS.md`) e uploads (5: JPEG vira AVIF/WebP sem metadados e é apagado; PHP disfarçado, SVG com script e arquivo vazio recusados; nomes com `..` recusados).
-- **Ponta a ponta (52 execuções):** painel com 2FA abrindo as 24 telas, edição de notícia, atividade e configurações refletida no site, recusa de atividade aberta sem preço, editor sem acesso a financeiro/usuários/pedidos/auditoria (403), envio de foto sem Blob com mensagem explícita; 17 páginas com axe WCAG 2.2 AA e sem erros de console/CSP (Chromium e Firefox); conteúdo pedido pela cliente (chamadas, Diego presente, Cid ausente dos fundadores, sem "Dia do Cachaceiro", sem "R$ 350", e-mail oficial); 404; cabeçalhos de segurança; menu móvel com Esc e navegação; visualizador da galeria por teclado; formulário de contato; busca de notícias; painel exige sessão (inclusive caminho codificado); login errado sem revelar a conta; POST de outra origem recusado (403); cron e webhook sem segredo recusados; compra com Pix até a confirmação; link de pedido adulterado → 404.
+- **Ponta a ponta:** painel com 2FA abrindo todas as telas, edição de notícia, atividade e configurações refletida no site, recusa de atividade aberta sem preço, editor sem acesso a financeiro/usuários/pedidos/auditoria (403), envio de foto sem Blob com mensagem explícita; 17 páginas com axe WCAG 2.2 AA e sem erros de console/CSP (Chromium e Firefox); conteúdo pedido pela cliente (chamadas, Diego presente, Cid ausente dos fundadores, sem "Dia do Cachaceiro", sem "R$ 350", e-mail oficial); 404; cabeçalhos de segurança; menu móvel com Esc e navegação; visualizador da galeria por teclado; formulário de contato; busca de notícias; painel exige sessão (inclusive caminho codificado); login errado sem revelar a conta; POST de outra origem recusado (403); cron e webhook sem segredo recusados; compra com Pix até a confirmação; link de pedido adulterado → 404.
 
 ## Navegadores
 
-| Navegador                              | Situação                                                                                                                                                        |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Chromium (Chrome/Edge) desktop e móvel | Testado                                                                                                                                                         |
-| Firefox                                | Testado                                                                                                                                                         |
-| WebKit (Safari, iOS)                   | **Não testado aqui:** o WebKit do Playwright exige `libicu74`, ausente no Manjaro. Rodar `pnpm test:e2e --project=webkit` em Ubuntu/CI ou testar em iPhone real |
-| Safari real, Android real              | Não testados                                                                                                                                                    |
+| Navegador                              | Situação                                                                                                                                                               |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chromium (Chrome/Edge) desktop e móvel | Testado                                                                                                                                                                |
+| Firefox                                | Testado                                                                                                                                                                |
+| WebKit (Safari, iOS)                   | **Não testado aqui:** o WebKit do Playwright exige `libicu74`, ausente em Arch e Manjaro. Rodar `pnpm test:e2e --project=webkit` em Ubuntu/CI ou testar em iPhone real |
+| Safari real, Android real              | Não testados                                                                                                                                                           |
 
 ## Testes visuais
 

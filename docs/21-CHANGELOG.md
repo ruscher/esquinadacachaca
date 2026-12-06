@@ -9,5 +9,7 @@
 - Pagamento online pelo Asaas: cursos, eventos e experiências com controle de vagas; assinatura mensal do Clube; Pix, cartão (fatura hospedada) e boleto; webhook idempotente e conciliação.
 - Painel com papéis, 2FA, conteúdo, agenda, pedidos, reembolsos, financeiro, mensagens, newsletter, usuários e auditoria.
 - Segurança (CSP por hash, cabeçalhos, limites de tentativa, sessões com hash) e LGPD (consentimento, retenção, anonimização).
-- Revisão independente de segurança e pagamentos: 23 achados corrigidos (estorno duplicado, reativação de assinatura cancelada, expirações antecipadas, reservas repetidas sem pagamento, reescrita de cadastro por CPF, conciliação resiliente, permissões de configurações, bloqueio de login por terceiros, reuso simultâneo do código 2FA, entre outros).
-- Testes: 66 de unidade/integração e 52 ponta a ponta.
+- Pagamentos e acesso: estorno único mesmo com clique duplo, assinatura cancelada ou reembolsada não volta a cobrar, expirações só depois do prazo de reserva, limite de reservas sem pagamento, cadastro por CPF sem sobrescrita, conciliação resiliente, configurações por papel, código 2FA de uso único.
+- Pedidos: link do pedido enviado por e-mail na criação; e-mail de confirmação reenviado pela conciliação quando falha; atividade cancelada fecha pedidos abertos e sinaliza os pagos; lista de inscritos com o contato de cada pedido.
+- Acesso: 2FA obrigatório também para o financeiro; senha provisória trocada no primeiro acesso; entradas no painel registradas na auditoria; recuperação de senha sem revelar contas.
+- Fotografias enviadas pelo painel limitadas a 4 MB (limite de corpo das funções da Vercel).

@@ -31,8 +31,8 @@ DEFAULT_LONG_EDGE = 2400
 # Bump when the grading or encoding below changes, so every file is rebuilt.
 PIPELINE_VERSION = "3"
 
-# Logos ("logo") keep their pixels and transparency. Gentle, per-lighting adjustments: the shoot is already warm and saturated, the
-# phone photos are flat. Values were tuned by side-by-side review of each group.
+# Logos ("logo") keep their pixels and transparency. The rest get gentle adjustments
+# per lighting: the shoot is already warm and saturated, the phone photos are flat.
 PROFILES = {
     "interior": {"lift": 0.06, "contrast": 1.04, "color": 0.95, "red": 0.99, "blue": 1.03, "autocontrast": 0.0},
     "food": {"lift": 0.03, "contrast": 1.07, "color": 1.04, "red": 1.01, "blue": 0.99, "autocontrast": 0.0},

@@ -2,6 +2,8 @@
 
 ## Fontes (somente leitura; nenhum original foi alterado)
 
+Os caminhos abaixo são da pasta do projeto, fora deste repositório; `pnpm photos` só roda onde esses originais estão.
+
 | Conjunto                   | Local                              | Quantidade               | Observação                                                              |
 | -------------------------- | ---------------------------------- | ------------------------ | ----------------------------------------------------------------------- |
 | Ensaio profissional        | `docs/Fotos/`                      | 72 JPEG 3072x4608 (sRGB) | Ambiente, acervo, barris, rótulos, equipe, charcutaria, drinks, revista |
@@ -41,4 +43,4 @@ Reexecutar: `pnpm photos` (refaz só o que mudou) e depois `pnpm db:seed` (atual
 
 ## Uploads pelo painel
 
-`src/lib/media.ts`: o arquivo é decodificado pelo sharp (que funciona como verificação de tipo), limitado a 15 MB e 60 megapixels, reorientado, convertido para sRGB, sem metadados, e gravado em AVIF e WebP nas mesmas larguras. Armazenamento: Vercel Blob em produção; pasta `.data/uploads` em desenvolvimento.
+`src/lib/media.ts`: o arquivo é decodificado pelo sharp (que funciona como verificação de tipo), limitado a 4 MB e 60 megapixels, reorientado, convertido para sRGB, sem metadados, e gravado em AVIF e WebP nas mesmas larguras. Armazenamento: Vercel Blob em produção; pasta `.data/uploads` em desenvolvimento.

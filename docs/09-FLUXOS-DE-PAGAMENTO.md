@@ -15,11 +15,11 @@
 
 1. A página da atividade mostra preço, vagas e formas de pagamento habilitadas (painel → Configurações → Pagamentos).
 2. O formulário pede nome, e-mail, celular, CPF/CNPJ (validado com dígitos, inclusive CNPJ alfanumérico), forma de pagamento, parcelas (só cartão), aceite dos termos e declaração de maioridade.
-3. O servidor abre uma transação, **trava a linha da atividade** (`SELECT ... FOR UPDATE`), confere situação, prazo, forma de pagamento e vagas (confirmados + reservas vigentes), recusa uma segunda reserva aberta do mesmo CPF/CNPJ na mesma atividade e grava o pedido com o **preço do banco** e o contato informado. Valores enviados pelo navegador são ignorados. Cada endereço IP pode abrir no máximo 3 reservas por atividade em 24 h.
-4. Fora da transação: cria (ou reutiliza) o cliente no Asaas e a cobrança com `externalReference` = pedido.
+3. O servidor abre uma transação, **trava a linha da atividade** (`SELECT ... FOR UPDATE`), confere situação, prazo, forma de pagamento e vagas (confirmados + reservas vigentes), recusa uma segunda reserva aberta do mesmo CPF/CNPJ na mesma atividade e grava o pedido com o **preço do banco** e o contato informado. Valores enviados pelo navegador são ignorados. Cada endereço IP pode abrir no máximo 3 reservas por atividade em 24 h; tentativas recusadas não contam.
+4. Fora da transação: cria (ou reutiliza) o cliente no Asaas e a cobrança com `externalReference` = pedido, e envia ao comprador o link privado do pedido por e-mail.
 5. Pix: a página do pedido mostra QR Code, copia e cola e prazo, e consulta a situação a cada 10 s. Cartão e boleto: o cliente vai para a fatura do Asaas e volta pela `successUrl`.
 6. O webhook (ou o cron, ou a abertura da página do pedido) confirma o pagamento consultando o Asaas. A página de sucesso nunca confirma nada sozinha.
-7. Pedido confirmado: e-mail de confirmação (se o SMTP estiver configurado) e registro no painel.
+7. Pedido confirmado: e-mail de confirmação e registro no painel. Se o envio falhar, a conciliação tenta de novo por 7 dias.
 
 Reserva: Pix e cartão, `holdMinutes` (padrão 60 min), com vencimento no dia em que a reserva termina; boleto, 2 dias de vencimento + `boletoHoldDays` (mínimo e padrão 5, cobrindo a compensação em dias úteis). Uma cobrança vencida (`OVERDUE`) não encerra o pedido enquanto a reserva vale. Boleto só é oferecido com antecedência suficiente da atividade.
 
@@ -38,9 +38,9 @@ Reserva: Pix e cartão, `holdMinutes` (padrão 60 min), com vencimento no dia em
 
 ## Clube (assinatura mensal)
 
-Formulário igual, sem parcelamento. Cria a assinatura `MONTHLY` com primeiro vencimento no dia; a primeira cobrança é exibida como no curso. Pagamento confirmado → assinatura ativa. Sem pagamento em 3 dias (boleto: depois do prazo de compensação, consultando o Asaas antes) → pedido expirado e assinatura removida no Asaas. Assinatura encerrada nunca volta a ficar ativa por um evento atrasado; primeira mensalidade paga depois da expiração vira `conflict`; mensalidade em atraso de membro ativo gera aviso no pedido. A equipe pode encerrar a assinatura no painel; o evento `SUBSCRIPTION_DELETED`/`INACTIVATED` também encerra.
+Formulário igual, sem parcelamento. Cria a assinatura `MONTHLY` com primeiro vencimento no dia; a primeira cobrança é exibida como no curso. Pagamento confirmado → assinatura ativa. Sem pagamento em 3 dias (boleto: depois do prazo de compensação, consultando o Asaas antes) → pedido expirado e assinatura removida no Asaas. Assinatura encerrada nunca volta a ficar ativa por um evento atrasado; mensalidade paga depois de a adesão expirar, ser cancelada ou reembolsada vira `conflict`; o reembolso total encerra a assinatura no Asaas; mensalidade em atraso de membro ativo gera aviso no pedido. A equipe pode encerrar a assinatura no painel; o evento `SUBSCRIPTION_DELETED`/`INACTIVATED` também encerra.
 
 ## Reembolso e cancelamento (painel)
 
 - Cancelar pedido pendente: apaga as cobranças abertas no Asaas antes; se a cobrança acabou de ser paga, o cancelamento é recusado e o pedido é confirmado.
-- Reembolso (papéis Administração e Financeiro): valor total ou parcial até o saldo, com motivo; registrado com a cobrança travada **antes** da chamada ao Asaas (clique duplo não estorna duas vezes). O pedido só vira `refunded` quando todas as cobranças dele (parcelas) estão estornadas.
+- Reembolso (papéis Administração e Financeiro): valor total ou parcial até o saldo, com motivo; registrado com a cobrança travada **antes** da chamada ao Asaas (clique duplo não estorna duas vezes). O pedido só vira `refunded` quando todas as cobranças dele (parcelas) estão estornadas. Um pedido de estorno sem resposta do Asaas bloqueia o valor por 15 min; depois, vale o total estornado que o Asaas informa.

@@ -16,7 +16,7 @@ Data: 05/12/2026. Estado: branch `dev-ruscher` do repositório `novo-site/`.
 | "Dia do Cachaceiro" e "R$ 350" removidos                     | Feito                                                                              | teste e2e                            |
 | Pingou Notícia                                               | Feito                                                                              | `/pingou-noticia`                    |
 | E-mail oficial no site                                       | Feito; caixa postal não existe (sem MX)                                            | `16`                                 |
-| Painel administrativo                                        | Implementado; 24 telas, edições e permissões testadas de ponta a ponta             | `19`, `17`                           |
+| Painel administrativo                                        | Implementado; telas, edições e permissões testadas de ponta a ponta                | `19`, `17`                           |
 | Formulários                                                  | Funcionais e testados                                                              | e2e                                  |
 | Pagamentos validados no sandbox                              | **Não**: validados contra gateway falso; falta chave sandbox                       | `08`, `10`                           |
 | Webhooks testados                                            | Contra gateway falso e via HTTP                                                    | `10`                                 |

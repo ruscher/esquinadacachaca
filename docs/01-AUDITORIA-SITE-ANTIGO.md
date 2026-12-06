@@ -1,6 +1,6 @@
 # Auditoria do site antigo
 
-Escopo: diretório `Site/` (cópia publicada em esquinadacachacadf.com.br, hospedado no Netlify) e o rascunho `bkup/`. Auditoria feita em 05/12/2026 sobre os arquivos; o site em produção respondeu com o mesmo HTML.
+Escopo: diretório `Site/` da pasta do projeto, fora deste repositório (cópia publicada em esquinadacachacadf.com.br, hospedado no Netlify) e o rascunho `bkup/`. Auditoria feita em 05/12/2026 sobre os arquivos; o site em produção respondeu com o mesmo HTML.
 
 ## Inventário técnico (encontrado)
 
@@ -16,7 +16,7 @@ Escopo: diretório `Site/` (cópia publicada em esquinadacachacadf.com.br, hospe
 | SEO                          | `title`, `description`, `og:*` básicos; sem canonical, sitemap, robots, dados estruturados; palavra-chave "Goiás" incorreta (o endereço é Brasília/DF)                                                         |
 | Analytics                    | Nenhum                                                                                                                                                                                                         |
 | Hospedagem                   | Netlify (cabeçalho `server: Netlify`, DNS em NS1 `dns*.p09.nsone.net`)                                                                                                                                         |
-| E-mail                       | Domínio sem registro MX; contato publicado `joao@remedincachaca.com`                                                                                                                                           |
+| E-mail                       | Domínio sem registro MX; contato publicado era o e-mail pessoal de um sócio, em outro domínio                                                                                                                  |
 
 ## Problemas identificados
 

@@ -26,5 +26,3 @@ O e-mail pedido pela cliente, `contato@esquinadacachacadf.com.br`, está configu
 1. Vercel → Domains → adicionar `esquinadacachacadf.com.br` e `www.esquinadacachacadf.com.br`.
 2. Com o DNS na Netlify: trocar o registro A da raiz para `76.76.21.21` e o `www` para CNAME `cname.vercel-dns.com` (valores mostrados pela Vercel no momento da configuração). Alternativa: mover o DNS para a Vercel copiando **todos** os registros (MX, TXT, DKIM) antes de trocar os servidores de nome.
 3. Manter o site antigo no Netlify até o novo responder no domínio; depois desligar o site no Netlify.
-
-Nenhum registro DNS foi alterado neste trabalho.

@@ -2,7 +2,7 @@
 
 ## Decisões
 
-- Páginas renderizadas no servidor e guardadas na CDN da Vercel por 1 dia (com revalidação em segundo plano por 7 dias); qualquer alteração no painel limpa o cache por etiqueta (`public`). Páginas de pedido, checkout e painel nunca são cacheadas.
+- Páginas renderizadas no servidor e guardadas na CDN da Vercel por 1 dia (com revalidação em segundo plano por 7 dias); qualquer alteração no painel limpa o cache por etiqueta (`public`). Páginas de pedido, envios de formulário, buscas e painel nunca são cacheadas; a página de uma atividade ou do Clube vai ao cache só no GET, que não tem dados pessoais. O cron de 15 min limpa o cache quando uma notícia agendada entra no ar ou uma atividade começa, termina ou fecha inscrições.
 - Cerca de 2 KB de JavaScript por página; nenhum framework no navegador; menu, cabeçalho e animações em CSS.
 - Fotografias AVIF/WebP em 6 larguras com `sizes` por contexto, dimensões declaradas, imagem principal com prioridade alta e demais com carregamento tardio; arquivos com hash e cache imutável.
 - Fonte Manrope auto-hospedada, subconjunto latino pré-carregado (24 KB), `font-display: swap`.
@@ -26,10 +26,8 @@ Condições: build de produção servido localmente (`scripts/serve-build.mjs`, 
 
 HTML comprimido (gzip -9): 10,7 KB na página inicial, 5,9 a 7,4 KB nas demais. Na Vercel, HTML, CSS e SVG seguem comprimidos e servidos da borda; a expectativa (inferência, não medida) é LCP abaixo de 2,5 s também nas páginas internas, cuja maior parte do tempo é a foto de topo (~200 KB em AVIF).
 
-Antes do ajuste das larguras e da qualidade AVIF, as mesmas páginas mediam 3,3 a 4,5 s.
-
 ## Não medido
 
-- Lighthouse: não instalado nesta máquina (exige aprovação de nova dependência); rodar no PageSpeed Insights após publicar.
+- Lighthouse: rodar no PageSpeed Insights após publicar.
 - Dados de campo (CrUX/Search Console): só existirão com tráfego real.
 - INP: o site quase não tem JavaScript; medir em campo.
