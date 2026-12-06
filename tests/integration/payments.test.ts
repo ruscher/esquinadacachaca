@@ -344,6 +344,23 @@ describe("payment state", () => {
     await expect(startClubCheckout({ ...member, email: "outra@example.com" }, ORIGIN)).rejects.toThrow(CheckoutRefused);
   });
 
+  test("a double submit with one CPF opens one Clube subscription", async () => {
+    const member = buyer();
+    // A returning customer: no insert conflict serializes the two requests.
+    await db.insert(customers).values({ name: member.name, email: member.email, cpfCnpj: member.taxId, phone: member.phone });
+    const attempts = await Promise.allSettled([startClubCheckout(member, ORIGIN), startClubCheckout(member, ORIGIN)]);
+    expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(1);
+  });
+
+  test("cancelling an activity while the gateway is down leaves unpaid orders pending", async () => {
+    const activity = await openActivity();
+    const { code } = await startActivityCheckout(activity.id, buyer(), ORIGIN);
+    await db.update(activities).set({ status: "cancelled" }).where(eq(activities.id, activity.id));
+    gateway.failNext(1);
+    expect(await closeCancelledActivity(activity.id)).toBe(0);
+    expect((await orderByCode(code)).status).toBe("pending");
+  });
+
   test("an unsettled refund blocks its amount only while its outcome can still land", async () => {
     const activity = await openActivity();
     const { code } = await startActivityCheckout(activity.id, buyer(), ORIGIN);

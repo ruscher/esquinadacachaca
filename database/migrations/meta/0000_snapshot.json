@@ -1,5 +1,5 @@
 {
-  "id": "d4ec6d6d-c4b4-415e-81e4-8cec1806fe26",
+  "id": "5bb79c2a-a930-4b33-b425-15afe84a33bd",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -1092,6 +1092,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "confirmation_email_attempts": {
+          "name": "confirmation_email_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "closed_at": {
           "name": "closed_at",

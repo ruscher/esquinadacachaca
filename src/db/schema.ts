@@ -288,6 +288,7 @@ export const orders = pgTable(
     reviewNote: text("review_note"),
     confirmedAt: at("confirmed_at"),
     confirmationEmailAt: at("confirmation_email_at"),
+    confirmationEmailAttempts: integer("confirmation_email_attempts").notNull().default(0),
     closedAt: at("closed_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

@@ -19,7 +19,7 @@
 4. Fora da transação: cria (ou reutiliza) o cliente no Asaas e a cobrança com `externalReference` = pedido, e envia ao comprador o link privado do pedido por e-mail.
 5. Pix: a página do pedido mostra QR Code, copia e cola e prazo, e consulta a situação a cada 10 s. Cartão e boleto: o cliente vai para a fatura do Asaas e volta pela `successUrl`.
 6. O webhook (ou o cron, ou a abertura da página do pedido) confirma o pagamento consultando o Asaas. A página de sucesso nunca confirma nada sozinha.
-7. Pedido confirmado: e-mail de confirmação e registro no painel. Se o envio falhar, a conciliação tenta de novo por 7 dias.
+7. Pedido confirmado: e-mail de confirmação e registro no painel. Se o envio falhar, a conciliação tenta de novo até 5 vezes em 7 dias. Cada e-mail espera no máximo alguns segundos pelo servidor de envio, e um mesmo endereço recebe até 5 links de pedido por dia.
 
 Reserva: Pix e cartão, `holdMinutes` (padrão 60 min), com vencimento no dia em que a reserva termina; boleto, 2 dias de vencimento + `boletoHoldDays` (mínimo e padrão 5, cobrindo a compensação em dias úteis). Uma cobrança vencida (`OVERDUE`) não encerra o pedido enquanto a reserva vale. Boleto só é oferecido com antecedência suficiente da atividade.
 

@@ -36,6 +36,22 @@ type Message = {
   replyTo?: string | undefined;
 };
 
+/**
+ * Waits at most `ms` for the send, so a slow mail server cannot hold a request
+ * past the function limit. False means it gave up waiting; the send may still finish.
+ */
+export async function sendMailWithin(message: Message, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const gaveUp = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), ms);
+  });
+  try {
+    return await Promise.race([sendMail(message).then(() => true as const), gaveUp]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Sends a short branded message; every text is escaped, so callers pass plain text. */
 export async function sendMail({ to, subject, paragraphs, action, replyTo }: Message): Promise<void> {
   const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#f5f0e6;font-family:Arial,Helvetica,sans-serif;color:#242820">

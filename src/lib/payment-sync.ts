@@ -16,7 +16,7 @@ import {
 } from "./asaas";
 import { recordPayment } from "./checkout";
 import { formatMoney } from "./format";
-import { MailNotConfigured, mailConfigured, sendMail } from "./mail";
+import { MailNotConfigured, mailConfigured, sendMailWithin } from "./mail";
 import { seatsTaken } from "./seats";
 
 type Order = typeof orders.$inferSelect;
@@ -57,15 +57,16 @@ function amountMatches(order: Order, valueCents: number): boolean {
 export async function applyPayment(payment: AsaasPayment): Promise<Transition> {
   const order = await findOrder(payment);
   if (!order) return null;
-  const seen = await db.query.payments.findFirst({ where: eq(payments.asaasPaymentId, payment.id) });
-  const newlyPaid = !seen || !PAID_STATUSES.has(seen.status);
-  await recordPayment(order.id, payment);
 
   const transition = await db.transaction(async (tx) => {
     // Lock order: activity before order, as the checkout does, so the two never deadlock.
     const [activity] = order.activityId ? await tx.select().from(activities).where(eq(activities.id, order.activityId)).for("update") : [];
     const [current] = await tx.select().from(orders).where(eq(orders.id, order.id)).for("update");
     if (!current) return null;
+    // Read and record the charge under the order lock, so "first seen paid" survives a failed attempt.
+    const [seen] = await tx.select({ status: payments.status }).from(payments).where(eq(payments.asaasPaymentId, payment.id));
+    const newlyPaid = !seen || !PAID_STATUSES.has(seen.status);
+    await recordPayment(current.id, payment, tx);
     const now = new Date();
     const paid = PAID_STATUSES.has(payment.status) && !payment.deleted;
     let to: Order["status"] = current.status;
@@ -145,6 +146,9 @@ async function endSubscription(order: Order): Promise<void> {
   }
 }
 
+/** Bounds the send inside webhook and cron requests. */
+const CONFIRMATION_WAIT_MS = 10_000;
+
 /**
  * Confirmation e-mail. A failed send leaves `confirmationEmailAt` empty for the
  * panel to show and for reconcilePayments to retry; it never fails the payment update.
@@ -172,10 +176,18 @@ export async function sendConfirmation(orderId: string): Promise<boolean> {
             : "Avisaremos a data por e-mail.",
           "Leve um documento com foto: atividades com bebidas alcoólicas são exclusivas para maiores de 18 anos.",
         ];
+  let sent = false;
   try {
-    await sendMail({ to: order.contactEmail, subject: `Confirmado: ${order.description}`, paragraphs });
+    sent = await sendMailWithin({ to: order.contactEmail, subject: `Confirmado: ${order.description}`, paragraphs }, CONFIRMATION_WAIT_MS);
   } catch (error) {
-    if (!(error instanceof MailNotConfigured)) console.error(`Confirmation e-mail failed for order ${order.code}: ${(error as Error).message}`);
+    if (error instanceof MailNotConfigured) return false;
+    console.error(`Confirmation e-mail failed for order ${order.code}: ${(error as Error).message}`);
+  }
+  if (!sent) {
+    await db
+      .update(orders)
+      .set({ confirmationEmailAttempts: sql`${orders.confirmationEmailAttempts} + 1` })
+      .where(eq(orders.id, orderId));
     return false;
   }
   await db.update(orders).set({ confirmationEmailAt: new Date() }).where(eq(orders.id, orderId));
@@ -384,15 +396,38 @@ export async function reconcilePayments(now = new Date()) {
     });
   }
 
+  await db.execute(sql`delete from rate_limits where window_start < now() - interval '1 day'`);
+  return result;
+}
+
+const MAX_CONFIRMATION_ATTEMPTS = 5;
+
+/**
+ * Resends confirmation e-mails that failed. Run last by the cron: it stops at
+ * the first failure (the mail server is likely down) and gives up on an order
+ * after a few attempts, so one bad address never holds the others.
+ */
+export async function retryConfirmationEmails(now = new Date()): Promise<number> {
+  if (!mailConfigured()) return 0;
   const unsent = await db
     .select({ id: orders.id })
     .from(orders)
-    .where(and(eq(orders.status, "confirmed"), isNull(orders.confirmationEmailAt), gt(orders.confirmedAt, new Date(now.getTime() - 7 * 86_400_000))))
-    .limit(20);
-  if (mailConfigured()) for (const { id } of unsent) await sendConfirmation(id);
-
-  await db.execute(sql`delete from rate_limits where window_start < now() - interval '1 day'`);
-  return result;
+    .where(
+      and(
+        eq(orders.status, "confirmed"),
+        isNull(orders.confirmationEmailAt),
+        lt(orders.confirmationEmailAttempts, MAX_CONFIRMATION_ATTEMPTS),
+        gt(orders.confirmedAt, new Date(now.getTime() - 7 * 86_400_000)),
+      ),
+    )
+    .orderBy(asc(orders.confirmationEmailAttempts), asc(orders.confirmedAt))
+    .limit(10);
+  let sent = 0;
+  for (const { id } of unsent) {
+    if (!(await sendConfirmation(id))) break;
+    sent += 1;
+  }
+  return sent;
 }
 
 /** Refreshes one order from the gateway, used when its customer opens the order page. */

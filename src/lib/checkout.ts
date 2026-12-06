@@ -16,7 +16,8 @@ import {
 } from "./asaas";
 import { randomToken, sha256 } from "./crypto";
 import { brasiliaDate, formatMoney } from "./format";
-import { mailConfigured, sendMail } from "./mail";
+import { mailConfigured, sendMailWithin } from "./mail";
+import { allowHit } from "./rate-limit";
 import { seatsTaken } from "./seats";
 import { getSetting, type SettingValue } from "./settings";
 
@@ -120,7 +121,8 @@ export type CheckoutResult = { code: string; token: string; redirect: string | n
  */
 async function findOrCreateCustomer(executor: Pick<typeof db, "insert" | "select">, input: CheckoutInput) {
   await executor.insert(customers).values({ name: input.name, email: input.email, cpfCnpj: input.taxId, phone: input.phone }).onConflictDoNothing();
-  const [customer] = await executor.select().from(customers).where(eq(customers.cpfCnpj, input.taxId));
+  // Row lock: concurrent checkouts with one CPF/CNPJ queue here, so the duplicate checks below hold.
+  const [customer] = await executor.select().from(customers).where(eq(customers.cpfCnpj, input.taxId)).for("update");
   if (!customer) throw new Error("Customer insert returned no row");
   return customer;
 }
@@ -149,6 +151,8 @@ export function orderUrl(origin: string, code: string, token: string): string {
   return new URL(`/pedido/${code}?t=${encodeURIComponent(token)}`, origin).href;
 }
 
+const ORDER_MAIL_WAIT_MS = 5_000;
+
 /**
  * Sends the buyer the private link to the order page, the only way back to an
  * unpaid charge once the tab is closed. A failed send is logged, never fatal.
@@ -156,28 +160,33 @@ export function orderUrl(origin: string, code: string, token: string): string {
 export async function mailOrderLink(code: string, link: string): Promise<void> {
   const order = await db.query.orders.findFirst({ where: eq(orders.code, code) });
   if (!order || !mailConfigured()) return;
+  // Anyone can type any address in a checkout form: cap what one inbox receives.
+  if (!(await allowHit("order-mail", order.contactEmail, 5, 86_400))) return;
   const firstName = order.contactName.split(" ")[0] ?? order.contactName;
   const hold = order.holdExpiresAt
     ? `A vaga fica reservada até ${order.holdExpiresAt.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" })}.`
     : "A adesão é confirmada quando o Asaas registrar o primeiro pagamento.";
   try {
-    await sendMail({
-      to: order.contactEmail,
-      subject: `Pedido ${order.code}: ${order.description}`,
-      paragraphs: [
-        `Olá, ${firstName}!`,
-        `Recebemos seu pedido ${order.code} (${order.description}, ${formatMoney(order.amountCents)}).`,
-        hold,
-        "Pelo link abaixo você acompanha o pedido e conclui o pagamento. Não o compartilhe.",
-      ],
-      action: { label: "Ver meu pedido", url: link },
-    });
+    await sendMailWithin(
+      {
+        to: order.contactEmail,
+        subject: `Pedido ${order.code}: ${order.description}`,
+        paragraphs: [
+          `Olá, ${firstName}!`,
+          `Recebemos seu pedido ${order.code} (${order.description}, ${formatMoney(order.amountCents)}).`,
+          hold,
+          "Pelo link abaixo você acompanha o pedido e conclui o pagamento. Não o compartilhe.",
+        ],
+        action: { label: "Ver meu pedido", url: link },
+      },
+      ORDER_MAIL_WAIT_MS,
+    );
   } catch (error) {
     console.error(`Order link e-mail failed for order ${order.code}: ${(error as Error).message}`);
   }
 }
 
-export async function recordPayment(orderId: string, payment: AsaasPayment): Promise<void> {
+export async function recordPayment(orderId: string, payment: AsaasPayment, executor: Pick<typeof db, "insert"> = db): Promise<void> {
   const values = {
     orderId,
     asaasPaymentId: payment.id,
@@ -194,7 +203,7 @@ export async function recordPayment(orderId: string, payment: AsaasPayment): Pro
   // Two processors may fetch the same charge at different moments: an older
   // snapshot never takes a paid or refunded charge back, nor lowers refunds.
   const settled = sql`${payments.status} in ('CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH', 'REFUNDED') and excluded.status in ('PENDING', 'OVERDUE', 'AWAITING_RISK_ANALYSIS')`;
-  await db
+  await executor
     .insert(payments)
     .values(values)
     .onConflictDoUpdate({
@@ -245,7 +254,7 @@ export async function startActivityCheckout(activityId: string, input: CheckoutI
       .where(and(eq(orders.activityId, activity.id), eq(orders.customerId, customer.id), eq(orders.status, "pending"), gt(orders.holdExpiresAt, now)));
     if (openHold)
       throw new CheckoutRefused(
-        "Já existe uma reserva em aberto para este CPF/CNPJ nesta atividade. Conclua o pagamento pelo link enviado por e-mail ou aguarde o prazo da reserva.",
+        "Já existe uma reserva em aberto para este CPF/CNPJ nesta atividade. Conclua o pagamento pelo link do pedido ou aguarde o prazo da reserva.",
       );
     const [created] = await tx
       .insert(orders)
@@ -325,7 +334,7 @@ export async function startClubCheckout(input: CheckoutInput, origin: string): P
       .select({ id: orders.id })
       .from(orders)
       .where(and(eq(orders.kind, "club"), eq(orders.customerId, customer.id), inArray(orders.status, ["pending", "confirmed"])));
-    if (membership) throw new CheckoutRefused("Já existe uma adesão ao Clube para este CPF/CNPJ. Use o link enviado por e-mail ou fale conosco.");
+    if (membership) throw new CheckoutRefused("Já existe uma adesão ao Clube para este CPF/CNPJ. Use o link do pedido ou fale conosco.");
     const [created] = await tx
       .insert(orders)
       .values({

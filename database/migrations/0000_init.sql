@@ -160,6 +160,7 @@ CREATE TABLE "orders" (
 	"review_note" text,
 	"confirmed_at" timestamp with time zone,
 	"confirmation_email_at" timestamp with time zone,
+	"confirmation_email_attempts" integer DEFAULT 0 NOT NULL,
 	"closed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,

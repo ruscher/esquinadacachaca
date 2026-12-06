@@ -33,9 +33,8 @@ export async function getGallery(album: "espaco" | "momentos", limit?: number) {
   return limit ? query.limit(limit) : query;
 }
 
-/** True when a post went live or an activity started, ended or closed registration since `since`. */
-export async function clockChangedContent(since: Date): Promise<boolean> {
-  const now = new Date();
+/** True when a post went live or an activity started, ended or closed registration in (since, now]. */
+export async function clockChangedContent(since: Date, now: Date): Promise<boolean> {
   const [post] = await db
     .select({ id: posts.id })
     .from(posts)

@@ -120,7 +120,7 @@ const paidCharges = charges.filter(
       {order.holdExpiresAt && <div><dt>Reserva até</dt><dd>{formatShortDateTime(order.holdExpiresAt)}</dd></div>}
       {order.confirmedAt && <div><dt>Confirmado</dt><dd>{formatShortDateTime(order.confirmedAt)}</dd></div>}
       <div><dt>E-mail de confirmação</dt><dd>{order.confirmationEmailAt ? formatShortDateTime(order.confirmationEmailAt) : "não enviado"}</dd></div>
-      <div><dt>Termos</dt><dd>versão {order.termsVersion}, aceitos em {formatShortDateTime(order.termsAcceptedAt)}; maioridade declarada</dd></div>
+      <div><dt>Termos</dt><dd>texto de {formatShortDateTime(new Date(order.termsVersion))}, aceitos em {formatShortDateTime(order.termsAcceptedAt)}; maioridade declarada</dd></div>
       {activity && <div><dt>Atividade</dt><dd><a href={`/admin/atividades/${activity.id}`}>{activity.title}</a></dd></div>}
       {order.asaasSubscriptionId && <div><dt>Assinatura Asaas</dt><dd>{order.asaasSubscriptionId}</dd></div>}
     </dl>

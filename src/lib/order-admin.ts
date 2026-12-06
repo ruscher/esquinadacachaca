@@ -55,7 +55,7 @@ export async function refundCharge(orderId: string, paymentId: string, amountCen
     if (amountCents <= 0 || amountCents > refundable)
       throw new OrderActionRefused(`O valor deve estar entre R$ 0,01 e o saldo de ${(refundable / 100).toFixed(2)}.`);
     const [row] = await tx.insert(refunds).values({ paymentId: charge.id, amountCents, reason, requestedBy: userId }).returning({ id: refunds.id });
-    return { refundId: row?.id ?? "", asaasPaymentId: charge.asaasPaymentId };
+    return { refundId: row?.id ?? "", asaasPaymentId: charge.asaasPaymentId, refundedBefore: charge.refundedCents };
   });
   let updated: Awaited<ReturnType<typeof refundPayment>>;
   try {
@@ -68,9 +68,12 @@ export async function refundCharge(orderId: string, paymentId: string, amountCen
     }
     throw error;
   }
-  // Record the gateway's refunded total before settling, so one of the two always counts the amount.
+  // Settle only once the recorded refunded total includes this refund; until then the reservation counts it.
   await recordPayment(orderId, updated);
-  await db.update(refunds).set({ settledAt: new Date() }).where(eq(refunds.id, reservation.refundId));
+  const [recorded] = await db.select({ refundedCents: payments.refundedCents }).from(payments).where(eq(payments.id, paymentId));
+  if ((recorded?.refundedCents ?? 0) >= reservation.refundedBefore + amountCents) {
+    await db.update(refunds).set({ settledAt: new Date() }).where(eq(refunds.id, reservation.refundId));
+  }
   await applyPayment(updated);
 }
 
@@ -85,22 +88,25 @@ export async function closeCancelledActivity(activityId: string): Promise<number
     .where(and(eq(orders.activityId, activityId), inArray(orders.status, ["pending", "confirmed"])));
   let needReview = 0;
   for (const order of open) {
-    if (order.status === "pending") {
-      try {
-        await cancelPendingOrder(order.id);
-        continue;
-      } catch (error) {
-        if (!(error instanceof OrderActionRefused || error instanceof AsaasRejected || error instanceof AsaasUnavailable)) throw error;
-      }
+    if (order.status === "confirmed") {
+      await db
+        .update(orders)
+        .set({
+          status: "conflict",
+          reviewNote: sql`concat_ws(chr(10), ${orders.reviewNote}, ${"Atividade cancelada: reembolsar ou oferecer outra data."}::text)`,
+        })
+        .where(and(eq(orders.id, order.id), eq(orders.status, "confirmed")));
+      needReview += 1;
+      continue;
     }
-    await db
-      .update(orders)
-      .set({
-        status: "conflict",
-        reviewNote: sql`concat_ws(chr(10), ${orders.reviewNote}, ${"Atividade cancelada: reembolsar ou oferecer outra data."}::text)`,
-      })
-      .where(and(eq(orders.id, order.id), inArray(orders.status, ["pending", "confirmed"])));
-    needReview += 1;
+    try {
+      await cancelPendingOrder(order.id);
+    } catch (error) {
+      // Paid meanwhile: applyPayment made it a conflict. Gateway down: it stays pending with
+      // its charge; hold expiry closes it, and a late payment becomes a conflict.
+      if (!(error instanceof OrderActionRefused || error instanceof AsaasRejected || error instanceof AsaasUnavailable)) throw error;
+      if ((await db.query.orders.findFirst({ where: eq(orders.id, order.id) }))?.status === "conflict") needReview += 1;
+    }
   }
   return needReview;
 }
