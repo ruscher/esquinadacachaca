@@ -29,7 +29,7 @@
 
 Cabeçalhos: CSP, HSTS (2 anos), `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Robots-Tag` e `Cache-Control: no-store` no painel.
 
-Dependências: `pnpm audit` em 05/12/2026 após correções: restam `cross-spawn` (crítico/alto) e `minimatch` (baixo), ambos de ferramentas de build/CLI da Vercel; as versões corrigidas têm menos de 7 dias e a política do projeto espera esse prazo. `cross-spawn` vai no pacote da função via `@vercel/oidc`, mas só é executado pela CLI local da Vercel, não pelo site. Ação: adicionar os overrides `cross-spawn: ^7.1.1` e `minimatch: ^11.0.10` após 06/12/2026.
+Dependências: `pnpm audit` em 06/12/2026: `cross-spawn` fixado em `^7.1.1` por override; resta `minimatch` (baixo), do empacotador de funções da Vercel, usado só no build. A versão corrigida completa 7 dias em 07/12/2026: adicionar o override `minimatch: ^11.0.10` a partir dessa data.
 
 ## LGPD
 

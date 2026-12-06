@@ -2,9 +2,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { db } from "../db";
 import { passwordResets, users } from "../db/schema";
-import { normalizeEmail, revokeUserSessions } from "./auth";
-import { hashPassword, randomToken, sha256 } from "./crypto";
+import { normalizeEmail, passwordProblem, revokeUserSessions } from "./auth";
+import { hashPassword, randomToken, sha256, verifyPassword } from "./crypto";
 import { sendMailWithin } from "./mail";
+import { allowHit, clearHits } from "./rate-limit";
 
 const LIFETIME_MS = 60 * 60 * 1000;
 
@@ -49,15 +50,54 @@ export async function resetPassword(token: string, password: string): Promise<bo
     .where(and(eq(passwordResets.tokenHash, sha256(token)), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, now)))
     .returning();
   if (!reset) return false;
-  // Any other link sent to this account dies with this one.
+  await setPassword(reset.userId, password);
+  await revokeUserSessions(reset.userId);
+  return true;
+}
+
+/** Stores a new password; every reset link still out for the account dies with the old one. */
+async function setPassword(userId: string, password: string): Promise<void> {
   await db
     .update(passwordResets)
-    .set({ usedAt: now })
-    .where(and(eq(passwordResets.userId, reset.userId), isNull(passwordResets.usedAt)));
+    .set({ usedAt: new Date() })
+    .where(and(eq(passwordResets.userId, userId), isNull(passwordResets.usedAt)));
   await db
     .update(users)
     .set({ passwordHash: await hashPassword(password), passwordChangeRequired: false })
-    .where(eq(users.id, reset.userId));
-  await revokeUserSessions(reset.userId);
-  return true;
+    .where(eq(users.id, userId));
+}
+
+export type PasswordChange =
+  | { ok: true }
+  | { ok: false; throttled: true }
+  | { ok: false; throttled: false; errors: { current?: string; next?: string; confirm?: string } };
+
+const CHANGE_FAILURES = 5;
+const CHANGE_WINDOW_SECONDS = 15 * 60;
+
+/**
+ * Changes a signed-in user's password and ends their other sessions. A right
+ * current password clears the attempt counter, so a stolen session cannot guess
+ * the password while typos in the new one never lock the owner out.
+ */
+export async function changePassword(
+  userId: string,
+  keepSessionId: string | undefined,
+  input: { current: string; next: string; confirm: string },
+): Promise<PasswordChange> {
+  // The attempt is counted before the check, so parallel guesses cannot slip past the limit.
+  if (!(await allowHit("password-change", userId, CHANGE_FAILURES, CHANGE_WINDOW_SECONDS))) return { ok: false, throttled: true };
+  const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
+  const errors: { current?: string; next?: string; confirm?: string } = {};
+  if (user && (await verifyPassword(input.current, user.passwordHash))) await clearHits("password-change", userId);
+  else errors.current = "Senha atual incorreta.";
+  const nextProblem = passwordProblem(input.next);
+  if (nextProblem) errors.next = nextProblem;
+  else if (input.next === input.current) errors.next = "A nova senha precisa ser diferente da atual.";
+  if (input.next !== input.confirm) errors.confirm = "As duas senhas não coincidem.";
+  if (Object.keys(errors).length > 0) return { ok: false, throttled: false, errors };
+
+  await setPassword(userId, input.next);
+  await revokeUserSessions(userId, keepSessionId);
+  return { ok: true };
 }

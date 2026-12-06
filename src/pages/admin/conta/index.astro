@@ -1,36 +1,41 @@
 ---
 import { and, desc, eq, gt } from "drizzle-orm";
+import Field from "../../../components/admin/Field.astro";
 import { db } from "../../../db";
-import { sessions, users } from "../../../db/schema";
+import { sessions } from "../../../db/schema";
 import Admin from "../../../layouts/Admin.astro";
 import { flashFrom, guard, redirectWithFlash } from "../../../lib/admin";
 import { audit } from "../../../lib/audit";
-import { PASSWORD_RULE, passwordProblem, ROLE_LABELS, revokeUserSessions } from "../../../lib/auth";
-import { hashPassword, verifyPassword } from "../../../lib/crypto";
+import { PASSWORD_RULE, ROLE_LABELS, revokeUserSessions } from "../../../lib/auth";
 import { formatShortDateTime } from "../../../lib/format";
+import { changePassword } from "../../../lib/password-reset";
 
 const sessionUser = guard(Astro, null);
 if (sessionUser instanceof Response) return sessionUser;
 const currentSessionId = Astro.locals.session?.id;
 
 let error: string | null = null;
+let fieldErrors: { current?: string; next?: string; confirm?: string } = {};
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
   const intent = String(form.get("intent") ?? "");
   if (intent === "password") {
-    const user = await db.query.users.findFirst({ where: eq(users.id, sessionUser.id) });
-    const current = String(form.get("current") ?? "");
-    const next = String(form.get("next") ?? "");
-    if (!user || !(await verifyPassword(current, user.passwordHash))) error = "Senha atual incorreta.";
-    else error = passwordProblem(next);
-    if (!error) {
-      await db
-        .update(users)
-        .set({ passwordHash: await hashPassword(next), passwordChangeRequired: false })
-        .where(eq(users.id, sessionUser.id));
-      await revokeUserSessions(sessionUser.id, currentSessionId);
+    const result = await changePassword(sessionUser.id, currentSessionId, {
+      current: String(form.get("current") ?? ""),
+      next: String(form.get("next") ?? ""),
+      confirm: String(form.get("confirm") ?? ""),
+    });
+    if (result.ok) {
       await audit(Astro, "password.change", "user", sessionUser.id);
-      return redirectWithFlash("/admin/conta", "salvo");
+      return redirectWithFlash("/admin/conta", "senha");
+    }
+    if (result.throttled) {
+      error = "Muitas tentativas com a senha atual errada. Aguarde 15 minutos.";
+      Astro.response.status = 429;
+    } else {
+      fieldErrors = result.errors;
+      error = "Confira os campos destacados.";
+      Astro.response.status = 422;
     }
   } else if (intent === "revoke-others") {
     await revokeUserSessions(sessionUser.id, currentSessionId);
@@ -38,6 +43,9 @@ if (Astro.request.method === "POST") {
     return redirectWithFlash("/admin/conta", "revogado");
   }
 }
+
+// Focus lands on the first field to fix, so a screen reader reads its label and error.
+const firstError = (["current", "next", "confirm"] as const).find((name) => fieldErrors[name]);
 
 const active = await db
   .select()
@@ -47,29 +55,46 @@ const active = await db
 ---
 
 <Admin title="Minha conta" flash={error ? { kind: "error", text: error } : flashFrom(Astro.url)}>
+  {Astro.locals.session?.user.passwordChangeRequired && <p class="notice notice--warning">Troque a senha provisória para continuar usando o painel.</p>}
   <section class="panel">
     <h2>{sessionUser.name}</h2>
     <p class="muted-small">{sessionUser.email} · {ROLE_LABELS[sessionUser.role]}</p>
     <p>
-      Verificação em duas etapas: <strong>{sessionUser.totpEnabledAt ? "ativa" : "desativada"}</strong> ·
+      Verificação em duas etapas: <strong>{sessionUser.totpEnabledAt ? "ativa" : "desativada"}</strong>{" · "}
       <a href="/admin/conta/2fa">{sessionUser.totpEnabledAt ? "gerenciar" : "ativar"}</a>
     </p>
   </section>
 
   <section class="panel">
     <h2>Alterar senha</h2>
-    <form method="post" class="form-grid form-grid--2">
+    <form method="post" class="form-grid password-form">
       <input type="hidden" name="intent" value="password" />
-      {Astro.locals.session?.user.passwordChangeRequired && <p class="notice notice--warning">Troque a senha provisória para continuar usando o painel.</p>}
-      <div class="field">
-        <label for="current">Senha atual</label>
-        <input id="current" name="current" type="password" autocomplete="current-password" required />
+      <Field label="Senha atual" name="current" type="password" autocomplete="current-password" error={fieldErrors.current} autofocus={firstError === "current"} required />
+      <div class="form-grid form-grid--2">
+        <Field
+          label="Nova senha"
+          name="next"
+          type="password"
+          autocomplete="new-password"
+          minlength={12}
+          hint={fieldErrors.next ? undefined : PASSWORD_RULE}
+          error={fieldErrors.next}
+          autofocus={firstError === "next"}
+          required
+        />
+        <Field
+          label="Repita a senha"
+          name="confirm"
+          type="password"
+          autocomplete="new-password"
+          minlength={12}
+          hint={fieldErrors.confirm ? undefined : "Digite a nova senha outra vez."}
+          error={fieldErrors.confirm}
+          autofocus={firstError === "confirm"}
+          required
+        />
       </div>
-      <div class="field">
-        <label for="next">Nova senha</label>
-        <input id="next" name="next" type="password" autocomplete="new-password" minlength="12" required aria-describedby="next-hint" />
-        <p id="next-hint" class="field-hint">{PASSWORD_RULE} As outras sessões serão encerradas.</p>
-      </div>
+      <p class="muted-small">Ao salvar, as suas outras sessões são encerradas.</p>
       <div class="form-actions"><button class="button button--small" type="submit">Salvar senha</button></div>
     </form>
   </section>
@@ -98,3 +123,9 @@ const active = await db
     </form>
   </section>
 </Admin>
+
+<style>
+  .password-form {
+    max-inline-size: 44rem;
+  }
+</style>

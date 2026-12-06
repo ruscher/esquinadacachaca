@@ -1,6 +1,7 @@
 ---
 import { SESSION_SECRET } from "astro:env/server";
 import { eq } from "drizzle-orm";
+import { renderSVG } from "uqr";
 import { db } from "../../../db";
 import { sessions, users } from "../../../db/schema";
 import Admin from "../../../layouts/Admin.astro";
@@ -63,6 +64,9 @@ if (!enabled) {
   }
 }
 const grouped = secret?.match(/.{1,4}/g)?.join(" ") ?? "";
+const enrollUri = secret ? totpUri(secret, user.email) : "";
+// Four modules of quiet zone, as the QR specification asks, so every camera app reads it.
+const qrImage = secret ? `data:image/svg+xml;base64,${Buffer.from(renderSVG(enrollUri, { border: 4 })).toString("base64")}` : "";
 ---
 
 <Admin title="Verificação em duas etapas">
@@ -74,7 +78,7 @@ const grouped = secret?.match(/.{1,4}/g)?.join(" ") ?? "";
         {required ? (
           <p class="muted-small">Contas com acesso a pagamentos não podem desativá-la.</p>
         ) : (
-          <form method="post" class="form-grid">
+          <form method="post" class="form-grid code-form">
             <input type="hidden" name="intent" value="disable" />
             <div class="field">
               <label for="password">Senha</label>
@@ -84,7 +88,7 @@ const grouped = secret?.match(/.{1,4}/g)?.join(" ") ?? "";
               <label for="code">Código atual para desativar</label>
               <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required />
             </div>
-            <button class="button button--danger button--small" type="submit">Desativar</button>
+            <div class="form-actions"><button class="button button--danger button--small" type="submit">Desativar</button></div>
           </form>
         )}
       </section>
@@ -94,18 +98,22 @@ const grouped = secret?.match(/.{1,4}/g)?.join(" ") ?? "";
         <ol class="steps">
           <li>Instale um aplicativo autenticador (Google Authenticator, Microsoft Authenticator, 1Password, Aegis…).</li>
           <li>
-            No celular, toque em <a href={totpUri(secret ?? "", user.email)}>adicionar a este aplicativo</a>, ou cadastre manualmente a chave:
+            No aplicativo, escolha adicionar uma conta e leia este QR Code com a câmera:
+            <img class="qr" src={qrImage} width="232" height="232" alt="QR Code para cadastrar a conta no aplicativo autenticador" />
+            <span class="muted-small">
+              Está no próprio celular? Toque em <a href={enrollUri}>adicionar ao aplicativo</a>. Sem câmera, cadastre a chave manualmente:
+            </span>
             <code class="secret">{grouped}</code>
           </li>
           <li>Digite abaixo o código de 6 dígitos que o aplicativo mostrar.</li>
         </ol>
-        <form method="post" class="form-grid">
+        <form method="post" class="form-grid code-form">
           <input type="hidden" name="intent" value="confirm" />
           <div class="field">
             <label for="code">Código do aplicativo</label>
             <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required />
           </div>
-          <button class="button" type="submit">Ativar</button>
+          <div class="form-actions"><button class="button" type="submit">Ativar</button></div>
         </form>
       </section>
     )
@@ -118,6 +126,14 @@ const grouped = secret?.match(/.{1,4}/g)?.join(" ") ?? "";
     gap: 0.6rem;
     padding-inline-start: 1.2rem;
   }
+  .qr {
+    display: block;
+    margin-block: 0.6rem;
+    inline-size: min(100%, 232px);
+    block-size: auto;
+    border-radius: var(--radius-s);
+    background: #fff;
+  }
   .secret {
     display: block;
     margin-block-start: 0.4rem;
@@ -126,6 +142,9 @@ const grouped = secret?.match(/.{1,4}/g)?.join(" ") ?? "";
     background: var(--cream);
     font-size: 1.1rem;
     letter-spacing: 0.08em;
-    word-break: break-all;
+    overflow-wrap: anywhere;
+  }
+  .code-form {
+    max-inline-size: 24rem;
   }
 </style>

@@ -146,8 +146,19 @@ test("a provisional password leads to the password change, then to 2FA enrollmen
   await expect(page).toHaveURL(/\/admin\/conta$/);
   await page.getByLabel("Senha atual").fill(PASSWORD);
   await page.getByLabel("Nova senha").fill("outra-senha-bem-longa-2026");
+  await page.getByLabel("Repita a senha").fill("outra-senha-bem-longa-2027");
+  await page.getByRole("button", { name: "Salvar senha" }).click();
+  await expect(page.locator("#field-confirm-error")).toContainText("não coincidem");
+  await expect(page.getByLabel("Repita a senha")).toHaveAttribute("aria-invalid", "true");
+
+  await page.getByLabel("Senha atual").fill(PASSWORD);
+  await page.getByLabel("Nova senha").fill("outra-senha-bem-longa-2026");
+  await page.getByLabel("Repita a senha").fill("outra-senha-bem-longa-2026");
   await page.getByRole("button", { name: "Salvar senha" }).click();
   await expect(page).toHaveURL(/\/admin\/conta\/2fa$/);
+  const qr = page.getByRole("img", { name: /QR Code/ });
+  await expect(qr).toBeVisible();
+  expect(await qr.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
 });
 
 test("editors cannot reach finance or users", async ({ page }) => {
