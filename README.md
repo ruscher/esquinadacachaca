@@ -18,6 +18,19 @@ pnpm dev                             # http://localhost:4321 (ou a próxima port
 
 Sem `ASAAS_API_KEY`, as páginas oferecem inscrição pelo WhatsApp; sem `SMTP_HOST`, nenhum e-mail é enviado; sem `BLOB_READ_WRITE_TOKEN`, uploads vão para `.data/uploads` (só em desenvolvimento).
 
+### Prévia de produção em Docker
+
+O build da Vercel servido por um container, com banco próprio (`esquina_site`), migrado e populado na subida. Usa o `.env` para os segredos.
+
+```sh
+docker compose --profile site up -d --build                     # http://localhost (porta 80)
+WEB_PORT=8180 docker compose --profile site up -d --build       # outra porta, se a 80 estiver ocupada
+docker compose --profile site run --rm site-migrate node database/create-admin.ts voce@exemplo.com "Seu Nome"
+docker compose --profile site down                              # para tudo (os dados ficam no volume)
+```
+
+Sem `BLOB_READ_WRITE_TOKEN`, o envio de fotografias pelo painel fica desativado, como em produção.
+
 ## Comandos
 
 | Comando                                | Uso                                                            |
