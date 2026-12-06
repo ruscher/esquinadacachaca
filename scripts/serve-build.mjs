@@ -40,7 +40,7 @@ function staticFile(pathname) {
   }
 }
 
-createServer(async (request, response) => {
+async function handle(request, response) {
   const scheme = request.headers["x-forwarded-proto"] === "https" ? "https" : "http";
   const url = new URL(request.url ?? "/", `${scheme}://${request.headers.host}`);
   const file = request.method === "GET" || request.method === "HEAD" ? staticFile(url.pathname) : null;
@@ -56,7 +56,8 @@ createServer(async (request, response) => {
   const headers = new Headers();
   for (const [key, value] of Object.entries(request.headers)) if (typeof value === "string") headers.set(key, value);
   const forwardedFor = request.headers["x-forwarded-for"];
-  const client = typeof forwardedFor === "string" ? forwardedFor.split(",")[0]?.trim() : undefined;
+  // The proxy appends the address it saw, so the last entry is the one a client cannot forge.
+  const client = typeof forwardedFor === "string" ? forwardedFor.split(",").at(-1)?.trim() : undefined;
   headers.set("x-forwarded-for", client || (request.socket.remoteAddress ?? "127.0.0.1"));
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   const result = await entry.fetch(
@@ -71,4 +72,14 @@ createServer(async (request, response) => {
   response.writeHead(result.status, outgoing);
   if (result.body) Readable.fromWeb(result.body).pipe(response);
   else response.end();
+}
+
+createServer((request, response) => {
+  handle(request, response).catch((error) => {
+    // A malformed URL or Host is the client's fault; anything else is ours. Either way the server stays up.
+    const badRequest = error instanceof URIError || error instanceof TypeError;
+    if (!badRequest) console.error(error);
+    if (response.headersSent) response.destroy();
+    else response.writeHead(badRequest ? 400 : 500).end();
+  });
 }).listen(port, host, () => console.log(`Build served at http://${host}:${port}`));

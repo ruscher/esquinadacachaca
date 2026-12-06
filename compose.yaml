@@ -14,6 +14,8 @@ services:
       - "127.0.0.1:54339:5432"
     volumes:
       - esquina-db:/var/lib/postgresql
+    # Comes back with the preview after a reboot (Docker ignores depends_on then).
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "esquina"]
       interval: 2s

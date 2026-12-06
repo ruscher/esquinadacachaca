@@ -31,6 +31,8 @@ docker compose --profile site down                              # para tudo (os 
 
 Sem `BLOB_READ_WRITE_TOKEN`, o envio de fotografias pelo painel fica desativado, como em produção.
 
+Atrás de um proxy reverso com HTTPS (por exemplo Caddy com `reverse_proxy 127.0.0.1:8180`), grave no `.env` `WEB_PORT=8180` e `PREVIEW_SITE_URL=https://<seu-domínio>`: o Compose lê esses valores em toda subida, e os links do site (canônico, e-mails, retorno do Asaas) usam o domínio público. Valores com `$` (chaves do Asaas) vão entre aspas simples no `.env`.
+
 ## Comandos
 
 | Comando                                | Uso                                                            |
