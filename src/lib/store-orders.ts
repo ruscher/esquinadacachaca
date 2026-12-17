@@ -78,8 +78,8 @@ export async function buildReview(items: Parameters<typeof summarize>[0], fulfil
   let shipping: ShippingQuote = { kind: "pickup" };
   if (fulfillment === "delivery") shipping = postalCode ? await quoteShipping(postalCode, summary.weightG) : { kind: "manual", reason: "no-rate" };
   const shippingCents = shipping.kind === "rate" ? shipping.priceCents : shipping.kind === "pickup" ? 0 : null;
-  // A line with a price but uncounted stock is still pending, so no pending lines means every price is known.
-  const totalCents = summary.pendingLines === 0 && shippingCents !== null ? summary.knownSubtotalCents + shippingCents : null;
+  // An unavailable line is neither pending nor priced, so the total also needs an orderable cart.
+  const totalCents = summary.orderable && summary.pendingLines === 0 && shippingCents !== null ? summary.knownSubtotalCents + shippingCents : null;
   const seen = {
     lines: summary.lines.map((line) => [line.sku, line.quantity, line.unitPriceCents, line.offer.state, line.problem]),
     fulfillment,
@@ -252,8 +252,8 @@ const ALLOWED: Record<OrderStatus, OrderStatus[]> = {
   reviewing: ["awaiting_info", "quoted", "cancelled"],
   awaiting_info: ["reviewing", "quoted", "cancelled"],
   quoted: ["quoted", "accepted", "cancelled", "expired"],
-  // Accepting is not buying: the quote, and any reservation, still ends at its validity.
-  accepted: ["cancelled", "expired"],
+  // Accepting is not buying: the quote, and any reservation, ends at its validity unless the team renews it.
+  accepted: ["quoted", "cancelled", "expired"],
   cancelled: [],
   expired: [],
 };
@@ -293,6 +293,8 @@ export async function changeStatus(
         quoteNote: quote.note,
         quoteValidUntil: quote.validUntil,
         quotedAt: now,
+        // A renewed quote needs the customer's answer again.
+        acceptedAt: null,
       });
     }
     if (next === "accepted") {
@@ -311,6 +313,8 @@ export async function changeStatus(
 /**
  * Locks every SKU the order lists or still holds, in id order, before any release or
  * reservation, so two orders touching the same SKUs never wait on each other in a cycle.
+ * "No key update" leaves the foreign-key checks of new order items free; every SKU lock
+ * in the store uses this mode.
  */
 async function lockOrderVariants(tx: Transaction, orderId: string): Promise<void> {
   const listed = tx.select({ id: storeOrderItems.variantId }).from(storeOrderItems).where(eq(storeOrderItems.orderId, orderId));
@@ -320,7 +324,7 @@ async function lockOrderVariants(tx: Transaction, orderId: string): Promise<void
     .from(storeVariants)
     .where(or(inArray(storeVariants.id, listed), inArray(storeVariants.id, held)))
     .orderBy(asc(storeVariants.id))
-    .for("update");
+    .for("no key update");
 }
 
 /** Reserves every counted item of an order; the caller already holds the SKU locks. */

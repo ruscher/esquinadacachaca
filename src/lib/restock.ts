@@ -1,11 +1,11 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "../db";
 import { partners, restockAlerts, storeProducts, storeVariants } from "../db/schema";
 import { mailConfigured, sendMailWithin } from "./mail";
 import { offerOf } from "./store";
 
 /**
- * "Avise-me quando voltar": a subscription lives until its one notice is delivered, then the
+ * "Avise-me quando voltar": a subscription lives until its one notice is sent, then the
  * row is deleted, so the table only ever holds people waiting. Withdrawing earlier goes through
  * the contact page, since nothing is sent before the notice.
  */
@@ -39,13 +39,18 @@ export async function sendRestockAlerts(variantId: string, origin: string): Prom
     .innerJoin(storeProducts, eq(storeProducts.id, storeVariants.productId))
     .innerJoin(partners, eq(partners.id, storeProducts.partnerId))
     .where(eq(storeVariants.id, variantId));
-  if (!row || offerOf({ published: row.published && row.partnerPublished }, row.variant).state === "unavailable")
-    throw new RestockRefused("O SKU ainda aparece indisponível na loja: confira se está à venda, publicado e com saldo livre.");
+  const offer = row ? offerOf({ published: row.published && row.partnerPublished }, row.variant) : null;
+  // "Voltou" means counted bottles on the shelf, not only a SKU open for quotes.
+  if (!row || !offer || offer.state === "unavailable" || offer.free === null || offer.free <= 0)
+    throw new RestockRefused("O SKU ainda não está disponível na loja: confira se está à venda, publicado e com saldo livre contado.");
   if (!mailConfigured()) throw new RestockRefused("O envio de e-mails (SMTP) não está configurado.");
   const { variant } = row;
-  const waiting = await db.select().from(restockAlerts).where(eq(restockAlerts.variantId, variantId));
+  const waiting = await db.select({ id: restockAlerts.id }).from(restockAlerts).where(eq(restockAlerts.variantId, variantId));
   let sent = 0;
-  for (const alert of waiting) {
+  for (const { id } of waiting) {
+    // Deleting first claims the row, so a second click or a slow send never mails anyone twice.
+    const [alert] = await db.delete(restockAlerts).where(eq(restockAlerts.id, id)).returning();
+    if (!alert) continue;
     const delivered = await sendMailWithin(
       {
         to: alert.email,
@@ -58,10 +63,8 @@ export async function sendRestockAlerts(variantId: string, origin: string): Prom
       },
       4000,
     );
-    if (delivered) {
-      await db.delete(restockAlerts).where(and(eq(restockAlerts.id, alert.id), eq(restockAlerts.variantId, variantId)));
-      sent++;
-    }
+    // A send that outlived the wait may still arrive, so the subscription stays closed either way.
+    if (delivered) sent++;
   }
   return sent;
 }

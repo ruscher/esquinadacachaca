@@ -39,6 +39,6 @@ pnpm catalog:import catalog/remedin.json --apply  # grava
 
 `catalog:check` só lê o domínio oficial, recusa redirecionamentos e limita tamanho e tempo de cada resposta. Ele não altera o JSON: a pessoa revisa as diferenças e edita o arquivo.
 
-A importação nunca sobrescreve o que a equipe edita no painel (texto, preço da loja, estoque, publicação, ordem). Ela só atualiza a referência do parceiro: preço, disponibilidade, endereço e data de conferência, e a foto quando ainda não há uma. Rótulos novos entram **ocultos**. Antes de gravar, `catalog:import` mostra o servidor e o banco de destino. Confira se é o banco certo.
+A importação nunca sobrescreve o que a equipe edita no painel (texto, preço da loja, estoque, publicação, ordem). Ela só atualiza a referência do parceiro: preço, disponibilidade, endereço e data de conferência. A foto entra só na criação do rótulo; depois disso, o relatório lista em `photosPending` os rótulos ainda sem foto, para a equipe associar no painel. Rótulos novos entram **ocultos**. Antes de gravar, `catalog:import` mostra o servidor e o banco de destino. Confira se é o banco certo.
 
 Em um banco sem produtos da loja, o seed importa o catálogo uma vez (primeira implantação).

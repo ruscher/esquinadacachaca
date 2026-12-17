@@ -11,7 +11,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -134,13 +134,14 @@ async function importInto(db: Database, catalog: Catalog): Promise<ImportReport>
   const photos = photoSlugs.length > 0 ? await db.select({ id: media.id, slug: media.slug }).from(media).where(inArray(media.slug, photoSlugs)) : [];
   const photoId = new Map(photos.map((photo) => [photo.slug, photo.id]));
   const skus = catalog.products.flatMap((product) => product.variants.map((variant) => variant.sku));
-  const existingVariants = await db.select().from(storeVariants).where(inArray(storeVariants.sku, skus)).for("update");
+  const existingVariants = await db.select().from(storeVariants).where(inArray(storeVariants.sku, skus)).orderBy(asc(storeVariants.id)).for("no key update");
   const variantBySku = new Map(existingVariants.map((variant) => [variant.sku, variant]));
 
   for (const entry of catalog.products) {
     const photo = entry.photo ? (photoId.get(entry.photo) ?? null) : null;
-    if (!photo) report.photosPending.push(entry.slug);
     let product = productByExternal.get(entry.externalId);
+    // The photo is the team's field once the product exists: a later import only reports it missing.
+    if (product ? !product.photoId : !photo) report.photosPending.push(entry.slug);
     if (!product) {
       [product] = await db
         .insert(storeProducts)

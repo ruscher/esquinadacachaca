@@ -20,7 +20,7 @@ Prévia com a loja aberta: `PREVIEW_AGE_PROVIDER=simulator docker compose --prof
 | ------------------------------------------------ | ------------------------------------------- |
 | `pnpm lint` (Biome)                              | sem erros                                   |
 | `pnpm check` (astro check)                       | 0 erros, 0 avisos                           |
-| `pnpm test`                                      | 124 de 124                                  |
+| `pnpm test`                                      | 126 de 126                                  |
 | Playwright: chromium, celular (Pixel 7), firefox | 66 de 66                                    |
 | Playwright: WebKit                               | não executado (falta `libicu74` no sistema) |
 | axe WCAG 2.2 AA nas telas da loja                | sem violações (chromium e firefox)          |
@@ -77,6 +77,9 @@ As telas foram capturadas em 360, 390, 768, 1366 e 1920 px, sem rolagem horizont
 - Avisos de reposição podiam sair para um rótulo ainda indisponível, e a linha do inscrito ficava guardada depois do aviso.
 - A aprovação de preços não percebia um preço da loja alterado por outra pessoa durante a prévia.
 - Valores em reais sem teto podiam estourar o inteiro do banco.
+- Travas de SKU no modo `FOR UPDATE` conflitavam com a checagem de chave estrangeira de um pedido novo e podiam gerar impasse; passaram a `FOR NO KEY UPDATE`, sempre em ordem de id.
+- A revisão mostrava um total quando havia item indisponível sem preço no carrinho.
+- Salvar outro campo do SKU desfazia um preço aprovado por outra pessoa enquanto o formulário estava aberto.
 
 ## Desempenho (laboratório)
 

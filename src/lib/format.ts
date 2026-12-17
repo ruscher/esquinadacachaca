@@ -12,10 +12,10 @@ export const formatDateTime = (date: Date): string => dateTime.format(date);
 export const formatShortDateTime = (date: Date): string => shortDateTime.format(date);
 export const formatWeekday = (date: Date): string => weekday.format(date);
 
-/** "R$ 1.234,56" or "1234,56" typed in a form, to integer cents; null when invalid. */
-/** Up to R$ 999.999,99: anything larger is a typing slip, and it keeps cents inside a Postgres integer. */
+// Up to R$ 999.999,99: anything larger is a typing slip, and it keeps cents inside a Postgres integer.
 const MAX_MONEY_CENTS = 99_999_999;
 
+/** "R$ 1.234,56" or "1234,56" typed in a form, to integer cents; null when invalid. */
 export function parseMoney(input: string): number | null {
   const cleaned = input.replace(/[R$\s.]/g, "").replace(",", ".");
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;

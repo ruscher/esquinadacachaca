@@ -162,6 +162,22 @@ describe("store requests", () => {
     expect((await summarize(items)).orderable).toBe(true);
   });
 
+  test("an unavailable line leaves no total", async () => {
+    const priced = await bottle({ priceCents: 2000, onHand: 5 });
+    const stopped = await bottle({ priceCents: null, onHand: null });
+    await db.update(storeVariants).set({ sellable: false }).where(eq(storeVariants.id, stopped.id));
+    const review = await buildReview(
+      [
+        { variantId: priced.id, quantity: 1 },
+        { variantId: stopped.id, quantity: 1 },
+      ],
+      "pickup",
+      null,
+    );
+    expect(review.summary.pendingLines).toBe(0);
+    expect(review.totalCents).toBeNull();
+  });
+
   test("only the private token opens an order", async () => {
     const variant = await bottle({ priceCents: 1500, onHand: 3 });
     const { code, token } = await submitted([{ variantId: variant.id, quantity: 1 }]);
@@ -184,12 +200,15 @@ describe("prices and restock notices", () => {
     expect((await variantRow(variant.id))?.priceCents).toBe(1800);
   });
 
-  test("no notice goes out while the bottle still shows unavailable", async () => {
-    const variant = await bottle({ priceCents: 1500, onHand: 0 });
+  test.each([
+    ["an empty shelf", 0],
+    ["uncounted stock", null],
+  ])("no notice goes out with %s", async (_, onHand) => {
+    const variant = await bottle({ priceCents: 1500, onHand });
     await subscribeRestock(variant.id, "aviso@example.com");
-    // SMTP is off in this suite, so only the availability check can name the bottle as unavailable.
+    // SMTP is off in this suite, so only the availability check can say the bottle is not available.
     await expect(sendRestockAlerts(variant.id, ORIGIN.origin)).rejects.toThrow(RestockRefused);
-    await expect(sendRestockAlerts(variant.id, ORIGIN.origin)).rejects.toThrow(/indisponível/);
+    await expect(sendRestockAlerts(variant.id, ORIGIN.origin)).rejects.toThrow(/não está disponível/);
   });
 });
 
@@ -233,6 +252,11 @@ describe("reservations", () => {
     const variant = await bottle({ priceCents: 1500, onHand: 2 });
     const { orderId } = await submitted([{ variantId: variant.id, quantity: 2 }]);
     await changeStatus(orderId, "quoted", { quote: quote(true) });
+    await changeStatus(orderId, "accepted", {});
+    // The team can renew an accepted quote; the customer then answers again.
+    await changeStatus(orderId, "quoted", { quote: quote(true) });
+    expect(await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, orderId) })).toMatchObject({ status: "quoted", acceptedAt: null });
+    expect((await variantRow(variant.id))?.reserved).toBe(2);
     await changeStatus(orderId, "accepted", {});
     await db
       .update(storeOrders)

@@ -99,8 +99,9 @@ const suggestedGoods = items.every((item) => item.unitPriceCents !== null)
   ? items.reduce((sum, item) => sum + (item.unitPriceCents ?? 0) * item.quantity, 0)
   : null;
 const validity = await quoteValidityDays();
-const canQuote = OPEN_STATUSES.includes(order.status);
-const isOpen = canQuote || order.status === "accepted";
+const isOpen = OPEN_STATUSES.includes(order.status) || order.status === "accepted";
+// An accepted quote can be renewed: same form, new validity.
+const canQuote = isOpen;
 const address = order.address;
 ---
 
@@ -196,7 +197,7 @@ const address = order.address;
   {
     canQuote && (
       <section class="panel">
-        <h2>{order.status === "quoted" ? "Revisar orçamento" : "Responder com orçamento"}</h2>
+        <h2>{order.status === "received" || order.status === "reviewing" || order.status === "awaiting_info" ? "Responder com orçamento" : "Revisar orçamento"}</h2>
         <p class="muted-small">O cliente vê o orçamento e a mensagem no acompanhamento do pedido. Nada é cobrado.</p>
         <form method="post" class="form-grid form-grid--2">
           <input type="hidden" name="intent" value="quote" />

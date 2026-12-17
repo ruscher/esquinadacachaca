@@ -18,15 +18,15 @@
 
 ## Situações do pedido
 
-| Situação                             | Quem muda                     | Efeito                                                      |
-| ------------------------------------ | ----------------------------- | ----------------------------------------------------------- |
-| Pedido recebido · aguardando análise | envio do cliente              | entra na fila do painel                                     |
-| Em análise pela equipe               | equipe                        | sinaliza que alguém está atendendo                          |
-| Aguardando informações suas          | equipe, com mensagem          | o cliente vê o que falta                                    |
-| Orçamento enviado                    | equipe                        | valores, mensagem e validade; reserva opcional              |
-| Interesse confirmado                 | cliente (ou equipe, com nota) | não é compra nem cobrança; vale até a validade do orçamento |
-| Cancelado                            | cliente ou equipe             | libera reservas                                             |
-| Expirado                             | automático, após a validade   | vale para orçamento e interesse confirmado; libera reservas |
+| Situação                             | Quem muda                     | Efeito                                                                                       |
+| ------------------------------------ | ----------------------------- | -------------------------------------------------------------------------------------------- |
+| Pedido recebido · aguardando análise | envio do cliente              | entra na fila do painel                                                                      |
+| Em análise pela equipe               | equipe                        | sinaliza que alguém está atendendo                                                           |
+| Aguardando informações suas          | equipe, com mensagem          | o cliente vê o que falta                                                                     |
+| Orçamento enviado                    | equipe                        | valores, mensagem e validade; reserva opcional                                               |
+| Interesse confirmado                 | cliente (ou equipe, com nota) | não é compra nem cobrança; vale até a validade, que a equipe pode renovar com novo orçamento |
+| Cancelado                            | cliente ou equipe             | libera reservas                                                                              |
+| Expirado                             | automático, após a validade   | vale para orçamento e interesse confirmado; libera reservas                                  |
 
 O acompanhamento expira orçamentos vencidos ao ser aberto, e o cron faz o mesmo. Não depende de horário.
 
@@ -60,4 +60,4 @@ Sem SMTP, nenhum e-mail sai. O pedido continua no painel, e o detalhe mostra "Eq
 
 - **Loja → Aprovar preços** lista os SKUs em que o preço da loja difere da referência do parceiro. Marcar e confirmar copia a referência exata. Se a referência mudar entre a prévia e a confirmação, nada é gravado. Cada aprovação fica na auditoria com valor anterior e novo.
 - **Loja → Produtos e estoque** permite editar texto, foto, publicação e ordem do rótulo; preço (só administração), venda ativa, mínimo, peso e medidas do SKU; e registrar movimentos de estoque. O alerta de estoque mínimo aparece no topo da lista.
-- **Avisos de reposição:** quando o SKU volta a aparecer disponível na loja (à venda, publicado e com saldo livre), o botão envia um e-mail a cada inscrito e apaga a inscrição. Enquanto o rótulo aparece indisponível, o envio é recusado.
+- **Avisos de reposição:** quando o SKU volta a aparecer disponível na loja (à venda, publicado e com saldo livre contado), o botão apaga cada inscrição e envia o e-mail, uma vez só, mesmo com clique duplo. Enquanto o rótulo aparece indisponível, o envio é recusado.

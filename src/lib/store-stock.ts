@@ -25,7 +25,7 @@ export async function recordStock(variantId: string, reason: ManualReason, quant
   if (reason !== "count" && quantity === 0) throw new StockRefused("Informe ao menos uma garrafa.");
   if (reason === "return" && note.length < 3) throw new StockRefused("Descreva a conferência da devolução antes de repor as garrafas.");
   return db.transaction(async (tx) => {
-    const [variant] = await tx.select().from(storeVariants).where(eq(storeVariants.id, variantId)).for("update");
+    const [variant] = await tx.select().from(storeVariants).where(eq(storeVariants.id, variantId)).for("no key update");
     if (!variant) throw new StockRefused("SKU não encontrado.");
     if (variant.onHand === null && reason !== "count") throw new StockRefused("Faça a contagem inicial deste SKU antes de registrar movimentos.");
     const current = variant.onHand ?? 0;
@@ -82,7 +82,7 @@ export async function approvePartnerPrices(seen: Map<string, { partnerCents: num
       .innerJoin(storeProducts, eq(storeProducts.id, storeVariants.productId))
       .where(inArray(storeVariants.id, ids))
       .orderBy(asc(storeVariants.id))
-      .for("update", { of: storeVariants });
+      .for("no key update", { of: storeVariants });
     if (rows.length !== ids.length) throw new StockRefused("Um dos SKUs não existe mais. Revise a lista.");
     const now = new Date();
     const applied: PriceChange[] = [];

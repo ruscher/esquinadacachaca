@@ -32,7 +32,8 @@ if (found && Astro.request.method === "POST") {
 }
 if (!found) Astro.response.status = 404;
 const order = found?.order;
-const privateLink = order && Astro.url.searchParams.has("novo") ? new URL(`/loja/pedido/${order.code}?t=${token}`, Astro.url).toString() : null;
+const privateLink =
+  order && Astro.url.searchParams.has("novo") ? new URL(`/loja/pedido/${order.code}?t=${token}`, (Astro.site ?? Astro.url).origin).toString() : null;
 ---
 
 <Base title={order ? `Pedido ${order.code}` : "Pedido não encontrado"} description="Acompanhamento do pedido da loja." noindex cacheable={false}>

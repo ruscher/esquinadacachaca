@@ -108,7 +108,13 @@ if (Astro.request.method === "POST") {
         const input = String(form.get("price") ?? "").trim();
         const priceCents = input ? parseMoney(input) : null;
         if (input && (priceCents === null || priceCents <= 0)) throw new StockRefused("O preço precisa ser um valor positivo em reais.");
-        if (priceCents !== variant.priceCents) Object.assign(changes, { priceCents, priceConfirmedAt: priceCents === null ? null : new Date() });
+        // Compared with the price the form showed, so saving another field never undoes a price approved meanwhile.
+        const shown = String(form.get("shownPrice") ?? "");
+        const shownCents = shown ? parseMoney(shown) : null;
+        if (priceCents !== shownCents) {
+          if (variant.priceCents !== shownCents) throw new StockRefused(`O preço de ${variant.sku} mudou enquanto você editava. Confira e salve de novo.`);
+          Object.assign(changes, { priceCents, priceConfirmedAt: priceCents === null ? null : new Date() });
+        }
       }
       await db.update(storeVariants).set(changes).where(eq(storeVariants.id, variant.id));
       await audit(Astro, "store_variant.update", "store_variant", variant.id, {
@@ -211,6 +217,7 @@ const REASON_LABEL: Record<string, string> = { ...MANUAL_REASON_LABEL, reserve: 
             <div class="form-grid form-grid--2">
               <div class="field">
                 <label for={`price-${variant.id}`}>Preço da loja (R$)</label>
+                <input type="hidden" name="shownPrice" value={centsToInput(variant.priceCents)} />
                 <input id={`price-${variant.id}`} name="price" inputmode="decimal" value={centsToInput(variant.priceCents)} placeholder="sem preço" disabled={!canPrice} />
                 <p class="field-hint">
                   Referência do parceiro: {variant.partnerPriceCents === null ? "não informada" : formatMoney(variant.partnerPriceCents)}
