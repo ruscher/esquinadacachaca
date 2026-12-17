@@ -1,6 +1,16 @@
 # Histórico de alterações
 
-## 05/12/2026 (branch `dev-ruscher`)
+## 1.1.0 (17/12/2026)
+
+- Restaurante com a porção de torresmo em panela de cobre: destaque da home, trio da página Restaurante, cartão em A Esquina e galeria, no lugar da panelinha de linguiça.
+- Capa padrão do Restaurante passa a ser o salão; o trio ganha uma cena de serviço à mesa.
+- Galeria O espaço com mais cinco fotos do acervo: torres de barris, mesa, rótulos, balcão e serviço à mesa.
+- Bancos já publicados recebem a troca uma única vez por `pnpm db:photo-refresh`, rodado depois da publicação, preservando edições do painel, com prévia e reversão.
+- Perfil de tratamento `finished` para imagens entregues já editadas.
+- Home no celular: foto do Restaurante em quadro 4:3, sem madeira vazia acima do prato.
+- Dependências atualizadas (Astro 7.4.14, sharp, postgres, nodemailer, Playwright, Biome, Manrope) e `pnpm audit` sem vulnerabilidades.
+
+## 1.0.0 (05/12/2026)
 
 - Novo site em Astro 7 com PostgreSQL, substituindo a página única estática do Netlify.
 - Identidade do manual: logos vetoriais extraídos dos PDFs, verde institucional no lugar do dourado, marrom preservado, cobre nos detalhes, padrão de alambiques, Manrope no lugar da Gilroy (pendente de licença).

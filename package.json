@@ -1,5 +1,6 @@
 {
   "name": "esquina-da-cachaca",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.20.0",
