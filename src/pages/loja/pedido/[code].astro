@@ -39,7 +39,7 @@ const privateLink = order && Astro.url.searchParams.has("novo") ? new URL(`/loja
 
 <Base title={order ? `Pedido ${order.code}` : "Pedido não encontrado"} description="Acompanhamento do pedido da loja." noindex cacheable={false}>
   <StoreBar />
-  <section class="section surface-white">
+  <section class="section section--tight surface-white">
     <div class="container order">
       {
         !found || !order ? (

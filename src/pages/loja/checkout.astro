@@ -81,7 +81,7 @@ const field = (name: string) => values[name] ?? "";
 
 <Base title="Enviar pedido" description="Revisão do pedido da loja." noindex cacheable={false}>
   <StoreBar />
-  <section class="section surface-white">
+  <section class="section section--tight surface-white">
     <div class="container checkout">
       <h1 class="heading-xl">Enviar pedido</h1>
       <p class="lead">Você pode enviar seu pedido agora. A equipe vai conferir a disponibilidade e o frete. Nenhum valor será cobrado.</p>
@@ -182,14 +182,18 @@ const field = (name: string) => values[name] ?? "";
               <p>
                 Subtotal conhecido: <strong>{formatMoney(review.summary.knownSubtotalCents)}</strong>
               </p>
-              {review.summary.pendingLines > 0 && <p>{review.summary.pendingLines} item(ns) com preço ou saldo a confirmar.</p>}
+              {review.summary.pendingLines > 0 && (
+                <p>
+                  {review.summary.pendingLines} {review.summary.pendingLines === 1 ? "item com" : "itens com"} preço ou saldo a confirmar.
+                </p>
+              )}
               <p>{shippingText(review.shipping)}</p>
               <p class="review__total">{review.totalCents !== null ? `Total: ${formatMoney(review.totalCents)}` : "Total a confirmar no orçamento da equipe."}</p>
               <p class="muted">Pagamento: não há cobrança nesta etapa. A equipe responde com o orçamento; nada é debitado.</p>
               <label class="check">
                 <input type="checkbox" name="terms" required checked={values.terms === "on"} />
                 <span>
-                  Li as <a class="text-link" href="/termos" target="_blank" rel="noopener">condições da solicitação</a> e sei que este envio não é uma compra.
+                  Li as <a href="/termos" target="_blank" rel="noopener">condições da solicitação</a> e sei que este envio não é uma compra.
                 </span>
               </label>
               {errors.terms && <p class="field-error">{errors.terms}</p>}

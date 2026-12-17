@@ -116,12 +116,17 @@ const address = order.address;
     <dl class="facts">
       <div><dt>Recebido</dt><dd>{formatShortDateTime(order.createdAt)}</dd></div>
       <div><dt>Recebimento</dt><dd>{order.fulfillment === "pickup" ? "Retirada na Esquina" : "Entrega"}</dd></div>
-      <div><dt>Subtotal conhecido</dt><dd>{formatMoney(order.knownSubtotalCents)}{order.pendingItems > 0 && ` + ${order.pendingItems} item(ns) a confirmar`}</dd></div>
+      <div><dt>Subtotal conhecido</dt><dd>{formatMoney(order.knownSubtotalCents)}
+          {order.pendingItems > 0 && ` + ${order.pendingItems} ${order.pendingItems === 1 ? "item" : "itens"} a confirmar`}</dd></div>
       <div>
         <dt>Frete na solicitação</dt>
         <dd>{order.fulfillment === "pickup" ? "sem frete" : order.shippingCents === null ? "a calcular" : `${formatMoney(order.shippingCents)} em ${order.shippingDays} dia(s) úteis`}</dd>
       </div>
-      <div><dt>Equipe avisada</dt><dd>{order.notifiedAt ? `por e-mail em ${formatShortDateTime(order.notifiedAt)}` : `não (${order.notifyAttempts} tentativa(s)); só no painel`}</dd></div>
+      <div><dt>Equipe avisada</dt><dd>{order.notifiedAt
+            ? `por e-mail em ${formatShortDateTime(order.notifiedAt)}`
+            : order.notifyAttempts === 0
+              ? "não: o envio de e-mails não está configurado"
+              : `não: ${order.notifyAttempts} tentativa(s) sem sucesso`}</dd></div>
       <div><dt>Maioridade</dt><dd>verificada por {order.ageProvider} em {formatShortDateTime(order.ageVerifiedAt)}</dd></div>
       <div><dt>Termos</dt><dd>texto de {formatShortDateTime(new Date(order.termsVersion))}, aceitos em {formatShortDateTime(order.termsAcceptedAt)}</dd></div>
       <div><dt>Novidades por e-mail</dt><dd>{order.marketingConsent ? "aceitou" : "não aceitou"}</dd></div>
@@ -199,18 +204,14 @@ const address = order.address;
             <label for="goods">Produtos (R$)</label>
             <input id="goods" name="goods" required inputmode="decimal" value={centsToInput(order.quoteCents ?? suggestedGoods)} placeholder="0,00" />
           </div>
-          <div class="field">
-            <label for="shipping">Frete (R$){order.fulfillment === "pickup" && <span class="field-hint"> (retirada: deixe vazio)</span>}</label>
-            <input
-              id="shipping"
-              name="shipping"
-              inputmode="decimal"
-              required={order.fulfillment === "delivery"}
-              disabled={order.fulfillment === "pickup"}
-              value={centsToInput(order.quoteShippingCents ?? order.shippingCents)}
-              placeholder="0,00"
-            />
-          </div>
+          {order.fulfillment === "delivery" ? (
+            <div class="field">
+              <label for="shipping">Frete (R$)</label>
+              <input id="shipping" name="shipping" inputmode="decimal" required value={centsToInput(order.quoteShippingCents ?? order.shippingCents)} placeholder="0,00" />
+            </div>
+          ) : (
+            <p class="muted-small">Retirada na Esquina: sem frete.</p>
+          )}
           <div class="field">
             <label for="validUntil">Válido até</label>
             <input id="validUntil" name="validUntil" type="date" required min={brasiliaDate()} value={brasiliaDate(validity)} />

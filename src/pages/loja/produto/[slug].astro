@@ -52,7 +52,7 @@ const STATE_TEXT = { ready: "Disponível", quote: "Preço ou saldo a confirmar p
 
 <Base title={product.name} description={product.description} noindex cacheable={false}>
   <StoreBar />
-  <section class="section surface-white">
+  <section class="section section--tight surface-white">
     <div class="container">
       <p><a class="text-link" href={back}>← Voltar para a loja</a></p>
       <div class="product">
@@ -164,7 +164,7 @@ const STATE_TEXT = { ready: "Disponível", quote: "Preço ou saldo a confirmar p
 
   {
     similar.length > 0 && (
-      <section class="section surface-cream" aria-labelledby="similar-title">
+      <section class="section section--tight surface-cream" aria-labelledby="similar-title">
         <div class="container similar">
           <h2 id="similar-title" class="heading-l">Rótulos parecidos</h2>
           <ul>
@@ -271,14 +271,6 @@ const STATE_TEXT = { ready: "Disponível", quote: "Preço ou saldo a confirmar p
   }
   .buy__quantity input {
     max-inline-size: 7rem;
-  }
-  /* On phones the add button stays reachable without covering the form. */
-  @media (max-width: 899px) {
-    .buy .button {
-      position: sticky;
-      inset-block-end: var(--space-s);
-      z-index: 2;
-    }
   }
   .facts {
     display: grid;
