@@ -1,7 +1,7 @@
 import { AGE_VERIFICATION_PROVIDER, SESSION_SECRET } from "astro:env/server";
 import { createHmac } from "node:crypto";
 import type { AstroCookies } from "astro";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, lt } from "drizzle-orm";
 import { db } from "../db";
 import { ageVerifications } from "../db/schema";
 import { randomToken, safeEqual, sha256 } from "./crypto";
@@ -126,6 +126,12 @@ export async function passedAgeCheck(cookies: AstroCookies): Promise<AgeCheck | 
     columns: { provider: true, verifiedAt: true },
   });
   return row ?? null;
+}
+
+/** Expired checks open nothing; their credentials expired long before, so reuse protection is not lost. */
+export async function purgeExpiredAgeChecks(now = new Date()): Promise<number> {
+  const removed = await db.delete(ageVerifications).where(lt(ageVerifications.expiresAt, now)).returning({ id: ageVerifications.id });
+  return removed.length;
 }
 
 /** Only paths inside the store are valid destinations, so the return link cannot leave the site. */

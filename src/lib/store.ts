@@ -1,5 +1,5 @@
 import type { AstroCookies } from "astro";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, lt } from "drizzle-orm";
 import { db } from "../db";
 import { partners, storeCarts, storeProducts, storeVariants } from "../db/schema";
 import { randomToken, sha256 } from "./crypto";
@@ -149,6 +149,15 @@ export function setQuantity(items: CartItem[], variantId: string, quantity: numb
 }
 
 /** Prices the cart from the database as it is now. Lines of SKUs that no longer exist are dropped. */
+/** Carts whose cookie has expired can never be read again. */
+export async function purgeStaleCarts(now = new Date()): Promise<number> {
+  const removed = await db
+    .delete(storeCarts)
+    .where(lt(storeCarts.updatedAt, new Date(now.getTime() - CART_DAYS * 86_400_000)))
+    .returning({ id: storeCarts.id });
+  return removed.length;
+}
+
 export async function summarize(items: CartItem[]): Promise<CartSummary> {
   const ids = items.map((item) => item.variantId);
   const rows =

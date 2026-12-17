@@ -61,6 +61,8 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgres://esquina:esquina-dev@db:5432/esquina_site
+      # PREVIEW_AGE_PROVIDER=simulator opens the store with the test age check; unset, it stays closed.
+      AGE_VERIFICATION_PROVIDER: ${PREVIEW_AGE_PROVIDER:-}
     ports:
       - "127.0.0.1:${WEB_PORT:-80}:4321"
     restart: unless-stopped

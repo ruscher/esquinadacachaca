@@ -2,10 +2,19 @@ import type { AstroCookies } from "astro";
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, describe, expect, test } from "vitest";
 import { db } from "../../src/db";
-import { ageVerifications, partners, stockMovements, storeOrders, storeProducts, storeVariants } from "../../src/db/schema";
+import { ageVerifications, partners, stockMovements, storeCarts, storeOrders, storeProducts, storeVariants } from "../../src/db/schema";
 import { AgeCheckRefused, finishAgeCheck, passedAgeCheck, simulator, simulatorCredential, startAgeCheck } from "../../src/lib/age-gate";
 import { sha256 } from "../../src/lib/crypto";
-import { buildReview, changeStatus, expireQuotes, orderForVisitor, type RequestInput, submitRequest, TransitionRefused } from "../../src/lib/store-orders";
+import {
+  buildReview,
+  changeStatus,
+  expireQuotes,
+  orderForVisitor,
+  type RequestInput,
+  storeHousekeeping,
+  submitRequest,
+  TransitionRefused,
+} from "../../src/lib/store-orders";
 
 const AGE = { provider: "simulator", verifiedAt: new Date() };
 const ORIGIN = new URL("http://localhost:4321");
@@ -257,5 +266,39 @@ describe("age check", () => {
       .set({ expiresAt: new Date(Date.now() - 1000) })
       .where(eq(ageVerifications.id, sha256(token)));
     expect(await passedAgeCheck(cookies)).toBeNull();
+  });
+});
+
+describe("housekeeping", () => {
+  test("drops carts and age checks nothing can read anymore, and keeps live ones", async () => {
+    const day = 86_400_000;
+    const now = Date.now();
+    const ids = {
+      staleCart: `stale-${crypto.randomUUID()}`,
+      liveCart: `live-${crypto.randomUUID()}`,
+      expired: `exp-${crypto.randomUUID()}`,
+      valid: `ok-${crypto.randomUUID()}`,
+    };
+    await db.insert(storeCarts).values([
+      { id: ids.staleCart, items: [], updatedAt: new Date(now - 31 * day) },
+      { id: ids.liveCart, items: [], updatedAt: new Date(now - 29 * day) },
+    ]);
+    await db.insert(ageVerifications).values([
+      { id: ids.expired, provider: "simulator", credentialHash: ids.expired, verifiedAt: new Date(now - 8 * day), expiresAt: new Date(now - day) },
+      { id: ids.valid, provider: "simulator", credentialHash: ids.valid, verifiedAt: new Date(now), expiresAt: new Date(now + day) },
+    ]);
+    await storeHousekeeping(ORIGIN.origin);
+    const carts = await db
+      .select({ id: storeCarts.id })
+      .from(storeCarts)
+      .where(inArray(storeCarts.id, [ids.staleCart, ids.liveCart]));
+    const checks = await db
+      .select({ id: ageVerifications.id })
+      .from(ageVerifications)
+      .where(inArray(ageVerifications.id, [ids.expired, ids.valid]));
+    expect(carts.map((row) => row.id)).toEqual([ids.liveCart]);
+    expect(checks.map((row) => row.id)).toEqual([ids.valid]);
+    await db.delete(storeCarts).where(eq(storeCarts.id, ids.liveCart));
+    await db.delete(ageVerifications).where(eq(ageVerifications.id, ids.valid));
   });
 });

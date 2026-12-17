@@ -4,12 +4,12 @@ import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, or, type SQL,
 import { z } from "zod";
 import { db, type Transaction } from "../db";
 import { pages, partners, shippingRates, stockMovements, storeOrderEvents, storeOrderItems, storeOrders, storeProducts, storeVariants } from "../db/schema";
-import type { AgeCheck } from "./age-gate";
+import { type AgeCheck, purgeExpiredAgeChecks } from "./age-gate";
 import { safeEqual, sha256 } from "./crypto";
 import { formatMoney } from "./format";
 import { mailConfigured, sendMailWithin } from "./mail";
 import { getSetting } from "./settings";
-import { type CartSummary, summarize } from "./store";
+import { type CartSummary, purgeStaleCarts, summarize } from "./store";
 
 /**
  * Store requests. While payments are off (the only mode built so far) a request is
@@ -415,8 +415,8 @@ export async function confirmToCustomer(order: { code: string; contactEmail: str
   );
 }
 
-/** Cron: retries team notifications that failed and expires overdue quotes. */
-export async function storeHousekeeping(origin: string): Promise<{ notified: number; expired: number }> {
+/** Cron: retries team notifications that failed, expires overdue quotes and drops data nothing can read anymore. */
+export async function storeHousekeeping(origin: string): Promise<{ notified: number; expired: number; carts: number; ageChecks: number }> {
   const expired = await expireQuotes();
   const pending = await db
     .select({ id: storeOrders.id })
@@ -425,7 +425,7 @@ export async function storeHousekeeping(origin: string): Promise<{ notified: num
     .limit(20);
   let notified = 0;
   for (const { id } of pending) if (await notifyTeam(id, origin)) notified++;
-  return { notified, expired };
+  return { notified, expired, carts: await purgeStaleCarts(), ageChecks: await purgeExpiredAgeChecks() };
 }
 
 export async function quoteValidityDays(): Promise<number> {
