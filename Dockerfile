@@ -1,9 +1,9 @@
 # Local production preview: the same Vercel build output the platform runs,
 # served by scripts/serve-build.mjs. Started through compose.yaml (profile "site").
 
-FROM node:24-slim AS build
+FROM node:26-slim AS build
 WORKDIR /app
-RUN npm install --global pnpm@12.20.0
+RUN npm install --global pnpm@12.29.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
@@ -11,7 +11,7 @@ COPY . .
 ARG SITE_URL=http://localhost
 RUN SITE_URL="$SITE_URL" pnpm build
 
-FROM node:24-slim AS runtime
+FROM node:26-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0
 COPY --from=build /app/.vercel/output .vercel/output

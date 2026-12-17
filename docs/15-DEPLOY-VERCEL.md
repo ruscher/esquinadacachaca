@@ -1,6 +1,6 @@
 # Deploy na Vercel
 
-Adaptador oficial `@astrojs/vercel` (runtime Node.js 24), saída `server` com cache de CDN por rota.
+Adaptador oficial `@astrojs/vercel` (runtime Node.js 26), saída `server` com cache de CDN por rota.
 
 ## Primeira publicação
 

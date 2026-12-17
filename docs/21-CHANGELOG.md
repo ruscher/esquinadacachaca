@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 1.1.1 (17/12/2026)
+
+- Funções da Vercel e prévia Docker em Node.js 26 (LTS), com `@astrojs/vercel` 12 e Astro 7.5.
+- pnpm 12.29; `pnpm audit` sem vulnerabilidades.
+- Bancos de teste sem espera de gravação em disco a cada commit, o que evita travamentos esporádicos das suítes de integração e ponta a ponta.
+
 ## 1.1.0 (17/12/2026)
 
 - Restaurante com a porção de torresmo em panela de cobre: destaque da home, trio da página Restaurante, cartão em A Esquina e galeria, no lugar da panelinha de linguiça.

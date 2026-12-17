@@ -1,11 +1,11 @@
 {
   "name": "esquina-da-cachaca",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.20.0",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
-    "node": ">=24"
+    "node": "26.x"
   },
   "scripts": {
     "dev": "astro dev",
@@ -25,10 +25,10 @@
     "serve:build": "node --env-file-if-exists=.env scripts/serve-build.mjs"
   },
   "dependencies": {
-    "@astrojs/vercel": "^11.0.22",
+    "@astrojs/vercel": "^12.0.1",
     "@fontsource-variable/manrope": "^5.3.2",
     "@vercel/blob": "^2.9.0",
-    "astro": "^7.4.14",
+    "astro": "^7.5.0",
     "drizzle-orm": "^0.45.4",
     "nodemailer": "^10.6.6",
     "postgres": "^4.3.0",
@@ -41,7 +41,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "^2.6.10",
     "@playwright/test": "^1.65.2",
-    "@types/node": "^24.19.4",
+    "@types/node": "^26.6.12",
     "drizzle-kit": "^0.31.11",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
