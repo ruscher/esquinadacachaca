@@ -181,6 +181,7 @@ describe("photo refresh of an existing installation", () => {
   test.each([
     ["hidden", { published: false }],
     ["moved", { album: "momentos" as const }],
+    ["reordered", { sortOrder: 98 }],
   ])("revert keeps the torresmo item when %s", async (_, edit) => {
     await applyPhotoRefresh(db);
     const torresmo = await mediaId("torresmo-cobre");
@@ -189,7 +190,26 @@ describe("photo refresh of an existing installation", () => {
       const result = await revertPhotoRefresh(db);
       expect(result?.kept.map((change) => change.kind)).toEqual(["gallery-swap"]);
     } finally {
-      await db.update(galleryItems).set({ album: "espaco" }).where(eq(galleryItems.mediaId, torresmo));
+      await db.update(galleryItems).set({ album: "espaco", sortOrder: 8 }).where(eq(galleryItems.mediaId, torresmo));
+    }
+  });
+
+  test("revert keeps a photo whose file the panel replaced", async () => {
+    await applyPhotoRefresh(db);
+    await db
+      .update(media)
+      .set({ source: "upload" })
+      .where(inArray(media.slug, ["torresmo-cobre", "salao-amplo", "anotacoes"]));
+    try {
+      const result = await revertPhotoRefresh(db);
+      expect(result?.kept.map((change) => (change.kind === "gallery-add" ? change.slug : change.kind))).toEqual(["cover", "anotacoes", "gallery-swap"]);
+      expect(await restaurantCover()).toBe("salao-amplo");
+      expect((await album()).filter((item) => ["torresmo-cobre", "anotacoes"].includes(item.slug))).toHaveLength(2);
+    } finally {
+      await db
+        .update(media)
+        .set({ source: "pipeline" })
+        .where(inArray(media.slug, ["torresmo-cobre", "salao-amplo", "anotacoes"]));
     }
   });
 

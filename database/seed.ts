@@ -101,14 +101,17 @@ async function main(): Promise<void> {
     ),
   );
 
-  await seedWhenEmpty(schema.galleryItems, async () => {
-    await db
-      .insert(schema.galleryItems)
-      .values(
-        (["espaco", "momentos"] as const).flatMap((album) => GALLERY[album].map((slug, index) => ({ mediaId: mediaId(ids, slug), album, sortOrder: index }))),
-      );
-    await markPhotoRefreshCurrent(db);
-  });
+  // One transaction, so a retry after a failure still finds the gallery empty and writes the marker.
+  await seedWhenEmpty(schema.galleryItems, () =>
+    db.transaction(async (tx) => {
+      await tx
+        .insert(schema.galleryItems)
+        .values(
+          (["espaco", "momentos"] as const).flatMap((album) => GALLERY[album].map((slug, index) => ({ mediaId: mediaId(ids, slug), album, sortOrder: index }))),
+        );
+      await markPhotoRefreshCurrent(tx);
+    }),
+  );
 
   await db
     .insert(schema.postCategories)

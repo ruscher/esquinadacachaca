@@ -50,6 +50,6 @@ Na prévia em Docker, se o banco é anterior à 1.1.0, o passo 2 é `docker comp
 
 ## Reversão
 
-- Dados primeiro: `pnpm db:photo-refresh --revert` com a `DATABASE_URL` do ambiente. Volta só as linhas que ainda têm exatamente o que a atualização gravou; uma linha editada depois no painel (legenda, visibilidade, álbum, ordem, foto, capa) fica e é registrada em `kept`. O registro fica marcado `reverted`, e a atualização não roda de novo.
+- Dados primeiro: `pnpm db:photo-refresh --revert` com a `DATABASE_URL` do ambiente. Volta só as linhas que ainda têm exatamente o que a atualização gravou; uma linha editada depois no painel (legenda, visibilidade, álbum, ordem, foto, capa, arquivo substituído) fica e é registrada em `kept`. O registro fica marcado `reverted`, e a atualização não roda de novo.
 - Código depois: publicar a versão anterior só quando nenhuma linha usar mais a mídia `torresmo-cobre`: sem `gallery-swap` em `kept` e sem o torresmo escolhido no painel como capa, foto de notícia ou item de galeria. Caso contrário, remover ou trocar essa foto no painel antes, porque a versão anterior não tem os arquivos do torresmo.
 - Derivados: os arquivos `torresmo-cobre-*` podem ficar; nada os carrega sem as referências.

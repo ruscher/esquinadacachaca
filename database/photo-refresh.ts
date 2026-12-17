@@ -13,7 +13,7 @@
  *   node --env-file-if-exists=.env database/photo-refresh.ts [--preview | --revert]
  */
 import { fileURLToPath } from "node:url";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -27,7 +27,7 @@ const SWAP = { from: "charcutaria-panela", to: "torresmo-cobre" } as const;
 const COVER = { page: "restaurante", from: "charcutaria-detalhe", to: "salao-amplo" } as const;
 const ADDED = ["barris-salao", "mesa-tabuleiro", "rotulo-boi", "acervo-balcao", "anotacoes"];
 
-type Swap = { kind: "gallery-swap"; itemId: string; from: string; to: string };
+type Swap = { kind: "gallery-swap"; itemId: string; sortOrder: number; from: string; to: string };
 type Cover = { kind: "cover"; page: string; from: string; to: string };
 type Addition = { kind: "gallery-add"; slug: string; sortOrder: number };
 type PlannedChange = Swap | Cover | Addition;
@@ -66,7 +66,7 @@ async function plan(db: Database, lock: boolean): Promise<{ changes: PlannedChan
   else if (!pan.published) conflicts.push(`gallery item ${pan.id}: "${SWAP.from}" was hidden in the panel`);
   else if (present.has(SWAP.to)) conflicts.push(`gallery item ${pan.id}: "${SWAP.to}" is already in the album`);
   else {
-    changes.push({ kind: "gallery-swap", itemId: pan.id, from: SWAP.from, to: SWAP.to });
+    changes.push({ kind: "gallery-swap", itemId: pan.id, sortOrder: pan.sortOrder, from: SWAP.from, to: SWAP.to });
     present.add(SWAP.to);
   }
 
@@ -157,8 +157,9 @@ export async function previewPhotoRefresh(db: Database): Promise<{ recorded: Ref
 
 /**
  * Undoes the recorded changes whose rows still hold exactly what the update
- * wrote; a row edited since then (caption, visibility, album, order, photo) is
- * kept. The record stays, marked reverted, so the update does not run again.
+ * wrote; a row edited since then (caption, visibility, album, order, photo, or
+ * the file of the photo it shows) is kept. The record stays, marked reverted,
+ * so the update does not run again.
  */
 export async function revertPhotoRefresh(db: Database): Promise<{ reverted: Change[]; kept: Change[] } | null> {
   return db.transaction(async (tx) => {
@@ -166,12 +167,20 @@ export async function revertPhotoRefresh(db: Database): Promise<{ reverted: Chan
     const record = row?.value as RefreshRecord | undefined;
     if (record?.state !== "applied") return null;
     const id = await mediaIds(tx);
-    const { galleryItems, pages } = schema;
+    const { galleryItems, media, pages } = schema;
+    // The panel replaces a file in place (same media id, source "upload"); such a photo stays where it is.
+    const replaced = await tx
+      .select({ slug: media.slug })
+      .from(media)
+      .where(and(inArray(media.slug, [SWAP.to, COVER.to, ...ADDED]), ne(media.source, "pipeline")))
+      .for("update");
+    const replacedSlugs = new Set(replaced.map((row) => row.slug));
     const reverted: Change[] = [];
     const kept: Change[] = [];
     for (const change of [...record.changes].reverse()) {
       let undone: { key: string }[];
-      if (change.kind === "gallery-swap") {
+      if (replacedSlugs.has(change.kind === "gallery-add" ? change.slug : change.to)) undone = [];
+      else if (change.kind === "gallery-swap") {
         undone = await tx
           .update(galleryItems)
           .set({ mediaId: id(change.from) })
@@ -182,6 +191,7 @@ export async function revertPhotoRefresh(db: Database): Promise<{ reverted: Chan
               eq(galleryItems.album, ALBUM),
               isNull(galleryItems.caption),
               eq(galleryItems.published, true),
+              eq(galleryItems.sortOrder, change.sortOrder),
             ),
           )
           .returning({ key: galleryItems.id });
