@@ -29,6 +29,7 @@ CREATE TABLE "shipping_rates" (
 	"max_weight_g" integer NOT NULL,
 	"price_cents" integer NOT NULL,
 	"business_days" integer NOT NULL,
+	"blocked" boolean DEFAULT false NOT NULL,
 	"active" boolean DEFAULT true NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "shipping_rates_postal_format" CHECK ("shipping_rates"."postal_from" ~ '^[0-9]{8}$' and "shipping_rates"."postal_to" ~ '^[0-9]{8}$' and "shipping_rates"."postal_from" <= "shipping_rates"."postal_to"),

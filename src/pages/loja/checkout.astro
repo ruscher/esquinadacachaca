@@ -1,0 +1,266 @@
+---
+import StoreBar from "../../components/store/StoreBar.astro";
+import Base from "../../layouts/Base.astro";
+import { randomToken } from "../../lib/crypto";
+import { formatMoney } from "../../lib/format";
+import { formValues, isBot } from "../../lib/forms";
+import { allowHit } from "../../lib/rate-limit";
+import { getSetting } from "../../lib/settings";
+import { clearCart, readCart } from "../../lib/store";
+import { buildReview, confirmToCustomer, normalizePostalCode, notifyTeam, type Review, requestSchema, submitRequest } from "../../lib/store-orders";
+
+const store = await getSetting("store");
+const age = Astro.locals.ageCheck;
+if (!age) return Astro.redirect("/loja/idade?voltar=/loja/checkout", 303);
+const items = await readCart(Astro.cookies);
+if (items.length === 0) return Astro.redirect("/loja/carrinho", 303);
+
+let values: Record<string, string> = { fulfillment: store.pickupEnabled ? "pickup" : "delivery" };
+let errors: Record<string, string> = {};
+let review: Review | null = null;
+let notice: string | null = null;
+let attempt = randomToken(24);
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  values = formValues(form);
+  if (/^[\w-]{20,64}$/.test(values.attempt ?? "")) attempt = values.attempt ?? attempt;
+  const intent = values.intent === "submit" ? "submit" : "review";
+  if (isBot(form)) return new Response(null, { status: 204 });
+  if (!store.pickupEnabled && values.fulfillment === "pickup") values.fulfillment = "delivery";
+  const draft = requestSchema.safeParse({ ...values, attempt, fingerprint: values.fingerprint || "0".repeat(64), terms: "on", adult: "on" });
+  if (!draft.success) {
+    for (const issue of draft.error.issues) errors[String(issue.path[0])] ??= issue.message;
+  } else if (intent === "review") {
+    review = await buildReview(items, draft.data.fulfillment, normalizePostalCode(draft.data.postalCode));
+  } else {
+    const parsed = requestSchema.safeParse({ ...values, attempt });
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) errors[String(issue.path[0])] ??= issue.message;
+      review = await buildReview(items, draft.data.fulfillment, normalizePostalCode(draft.data.postalCode));
+    } else if (!(await allowHit("store-request", Astro.clientAddress, 10, 3600))) {
+      notice = "Muitas solicitações em sequência. Aguarde alguns minutos e tente de novo.";
+      Astro.response.status = 429;
+    } else {
+      const result = await submitRequest(parsed.data, items, age);
+      if (result.kind === "created" || result.kind === "repeated") {
+        await clearCart(Astro.cookies);
+        const secure = Astro.url.protocol === "https:";
+        Astro.cookies.set(`loja_pedido_${result.code}`, result.token, {
+          path: `/loja/pedido/${result.code}`,
+          httpOnly: true,
+          secure,
+          sameSite: "lax",
+          maxAge: 180 * 86_400,
+        });
+        if (result.kind === "created") {
+          const link = new URL(`/loja/pedido/${result.code}?t=${result.token}`, Astro.url).toString();
+          const order = { code: result.code, contactEmail: parsed.data.email || null, contactName: parsed.data.name };
+          await Promise.all([notifyTeam(result.orderId, Astro.url.origin), confirmToCustomer(order, link)]);
+        }
+        return Astro.redirect(`/loja/pedido/${result.code}?novo=1`, 303);
+      }
+      review = result.review;
+      notice =
+        result.kind === "changed"
+          ? "Algo mudou desde a revisão (preço, estoque ou frete). Confira os valores abaixo e envie de novo."
+          : "Há itens indisponíveis ou o endereço está fora da nossa área de entrega. Ajuste o carrinho ou escolha a retirada.";
+    }
+  }
+  if (Object.keys(errors).length > 0 || notice) Astro.response.status = Astro.response.status === 429 ? 429 : 422;
+}
+const delivery = values.fulfillment === "delivery";
+const shippingText = (shipping: Review["shipping"]) => {
+  if (shipping.kind === "pickup") return "Retirada na Esquina: sem frete";
+  if (shipping.kind === "rate") return `${shipping.label}: ${formatMoney(shipping.priceCents)}, até ${shipping.businessDays} dias úteis`;
+  if (shipping.kind === "blocked") return "Não entregamos neste CEP";
+  return "Frete a calcular pela equipe";
+};
+const field = (name: string) => values[name] ?? "";
+---
+
+<Base title="Enviar pedido" description="Revisão do pedido da loja." noindex cacheable={false}>
+  <StoreBar />
+  <section class="section surface-white">
+    <div class="container checkout">
+      <h1 class="heading-xl">Enviar pedido</h1>
+      <p class="lead">Você pode enviar seu pedido agora. A equipe vai conferir a disponibilidade e o frete. Nenhum valor será cobrado.</p>
+      {notice && <p class="notice notice--warning" role="alert">{notice}</p>}
+
+      <form method="post" class="form-grid" novalidate>
+        <input type="hidden" name="attempt" value={attempt} />
+        <div class="honeypot" aria-hidden="true"><label>Site <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+
+        <fieldset class="panel">
+          <legend>Como prefere receber</legend>
+          {
+            store.pickupEnabled && (
+              <label class="check">
+                <input type="radio" name="fulfillment" value="pickup" checked={!delivery} />
+                <span>Retirar na Esquina (sem frete)</span>
+              </label>
+            )
+          }
+          <label class="check">
+            <input type="radio" name="fulfillment" value="delivery" checked={delivery} />
+            <span>Entrega no endereço</span>
+          </label>
+          {store.pickupEnabled && <p class="muted">{store.pickupInstructions}</p>}
+        </fieldset>
+
+        <fieldset class="panel">
+          <legend>Contato para retorno</legend>
+          <div class="field">
+            <label for="name">Nome</label>
+            <input id="name" name="name" autocomplete="name" required value={field("name")} aria-invalid={errors.name ? "true" : undefined} />
+            {errors.name && <p class="field-error">{errors.name}</p>}
+          </div>
+          <div class="form-grid form-grid--2">
+            <div class="field">
+              <label for="email">E-mail</label>
+              <input id="email" name="email" type="email" autocomplete="email" value={field("email")} aria-invalid={errors.email ? "true" : undefined} />
+              {errors.email && <p class="field-error">{errors.email}</p>}
+            </div>
+            <div class="field">
+              <label for="phone">Telefone ou WhatsApp</label>
+              <input id="phone" name="phone" type="tel" autocomplete="tel" value={field("phone")} aria-invalid={errors.phone ? "true" : undefined} />
+              {errors.phone && <p class="field-error">{errors.phone}</p>}
+            </div>
+          </div>
+          <p class="field-hint">Basta um dos dois. Não pedimos CPF nesta etapa.</p>
+        </fieldset>
+
+        <fieldset class="panel">
+          <legend>Endereço de entrega <span class="muted">(só para entrega)</span></legend>
+          <div class="form-grid form-grid--2">
+            {
+              (
+                [
+                  ["postalCode", "CEP", "postal-code"],
+                  ["street", "Rua", "address-line1"],
+                  ["number", "Número", "off"],
+                  ["complement", "Complemento", "address-line2"],
+                  ["district", "Bairro", "address-level3"],
+                  ["city", "Cidade", "address-level2"],
+                  ["region", "UF", "address-level1"],
+                ] as const
+              ).map(([name, label, autocomplete]) => (
+                <div class="field">
+                  <label for={name}>{label}</label>
+                  <input id={name} name={name} autocomplete={autocomplete} value={field(name)} aria-invalid={errors[name] ? "true" : undefined} />
+                  {errors[name] && <p class="field-error">{errors[name]}</p>}
+                </div>
+              ))
+            }
+          </div>
+        </fieldset>
+
+        <div class="field">
+          <label for="note">Observações (opcional)</label>
+          <textarea id="note" name="note" rows="3" maxlength="500">{field("note")}</textarea>
+        </div>
+
+        <div class="form-actions">
+          <button class="button button--ghost" type="submit" name="intent" value="review">{review ? "Atualizar revisão" : "Revisar pedido"}</button>
+        </div>
+
+        {
+          review && (
+            <section class="panel review" aria-labelledby="review-title">
+              <h2 id="review-title">Revisão</h2>
+              <input type="hidden" name="fingerprint" value={review.fingerprint} />
+              <ul>
+                {review.summary.lines.map((line) => (
+                  <li>
+                    <span>
+                      {line.quantity} × {line.productName} {line.volumeMl} mL
+                    </span>
+                    <span>{line.lineCents !== null ? formatMoney(line.lineCents) : "Preço a confirmar"}</span>
+                  </li>
+                ))}
+              </ul>
+              <p>
+                Subtotal conhecido: <strong>{formatMoney(review.summary.knownSubtotalCents)}</strong>
+              </p>
+              {review.summary.pendingLines > 0 && <p>{review.summary.pendingLines} item(ns) com preço ou saldo a confirmar.</p>}
+              <p>{shippingText(review.shipping)}</p>
+              <p class="review__total">{review.totalCents !== null ? `Total: ${formatMoney(review.totalCents)}` : "Total a confirmar no orçamento da equipe."}</p>
+              <p class="muted">Pagamento: não há cobrança nesta etapa. A equipe responde com o orçamento; nada é debitado.</p>
+              <label class="check">
+                <input type="checkbox" name="terms" required checked={values.terms === "on"} />
+                <span>
+                  Li as <a class="text-link" href="/termos" target="_blank" rel="noopener">condições da solicitação</a> e sei que este envio não é uma compra.
+                </span>
+              </label>
+              {errors.terms && <p class="field-error">{errors.terms}</p>}
+              <label class="check">
+                <input type="checkbox" name="adult" required checked={values.adult === "on"} />
+                <span>A retirada ou o recebimento será feito por maior de 18 anos, com documento com foto.</span>
+              </label>
+              {errors.adult && <p class="field-error">{errors.adult}</p>}
+              <label class="check">
+                <input type="checkbox" name="marketing" checked={values.marketing === "on"} />
+                <span>Quero receber novidades da loja (opcional).</span>
+              </label>
+              <button class="button" type="submit" name="intent" value="submit" disabled={!review.summary.orderable || review.shipping.kind === "blocked"}>
+                Enviar pedido sem pagamento
+              </button>
+            </section>
+          )
+        }
+      </form>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .checkout {
+    display: grid;
+    gap: var(--space-m);
+    max-width: 52rem;
+  }
+  .form-grid {
+    display: grid;
+    gap: var(--space-m);
+  }
+  @media (min-width: 640px) {
+    .form-grid--2 {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  .form-actions {
+    display: flex;
+    gap: var(--space-s);
+  }
+  .panel {
+    display: grid;
+    gap: var(--space-s);
+    padding: var(--space-m);
+    border: 1px solid var(--cream-200);
+    border-radius: var(--radius-m);
+  }
+  .panel legend {
+    font-weight: 700;
+    padding-inline: var(--space-2xs);
+  }
+  .review {
+    background: var(--cream);
+  }
+  .review ul {
+    display: grid;
+    gap: var(--space-2xs);
+    padding: 0;
+    list-style: none;
+  }
+  .review li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-s);
+    padding-block-end: var(--space-2xs);
+    border-block-end: 1px solid var(--cream-200);
+  }
+  .review__total {
+    font-size: var(--step-1);
+    font-weight: 700;
+  }
+</style>

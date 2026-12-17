@@ -1,0 +1,117 @@
+---
+import { formatMoney } from "../../lib/format";
+import { lowestPrice, offerOf, type Product } from "../../lib/store";
+import Picture from "../Picture.astro";
+
+interface Props {
+  product: Product;
+  /** Keeps the visitor's filters in the product link, so "Voltar" returns to the same list. */
+  back: string;
+  compare?: boolean;
+}
+
+const { product, back, compare = false } = Astro.props;
+const price = lowestPrice(product);
+const offers = product.variants.map((variant) => offerOf(product, variant).state);
+const unavailable = offers.every((state) => state === "unavailable");
+const href = `/loja/produto/${product.slug}${back ? `?voltar=${encodeURIComponent(back)}` : ""}`;
+---
+
+<article class="bottle">
+  <a class="bottle__photo" href={href} tabindex="-1" aria-hidden="true">
+    {product.picture ? <Picture picture={product.picture} sizes="(min-width: 1100px) 22vw, (min-width: 640px) 40vw, 80vw" class="bottle__img" /> : <span class="bottle__pending">Foto em breve</span>}
+  </a>
+  <div class="bottle__body">
+    <p class="bottle__partner">{product.partnerName} · {product.line}</p>
+    <h2 class="bottle__name"><a href={href}>{product.name}</a></h2>
+    <p class="bottle__volumes">{product.variants.map((variant) => `${variant.volumeMl} mL`).join(" · ")}</p>
+    <p class="bottle__price">
+      {unavailable ? <span class="bottle__state">Indisponível no momento</span> : price !== null ? `a partir de ${formatMoney(price)}` : <span class="bottle__state">Preço sob consulta</span>}
+    </p>
+    {
+      compare && (
+        <label class="check bottle__compare">
+          <input type="checkbox" name="p" value={product.slug} form="compare-form" />
+          <span>Comparar</span>
+        </label>
+      )
+    }
+  </div>
+</article>
+
+<style>
+  .bottle {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    block-size: 100%;
+    background: var(--warm-white);
+    border: 1px solid var(--cream-200);
+    border-radius: var(--radius-m);
+    overflow: hidden;
+  }
+  /* Every photo shares one frame, so bottle bases line up across a row. */
+  .bottle__photo {
+    display: grid;
+    place-items: end center;
+    aspect-ratio: 3 / 4;
+    background: var(--cream);
+    padding: var(--space-s) var(--space-s) 0;
+  }
+  .bottle__photo :global(img) {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+    object-position: bottom center;
+  }
+  .bottle__pending {
+    align-self: center;
+    color: var(--wood);
+    font-size: var(--step--1);
+  }
+  .bottle__body {
+    display: grid;
+    align-content: start;
+    gap: var(--space-2xs);
+    padding: var(--space-s);
+  }
+  .bottle__partner,
+  .bottle__volumes {
+    color: var(--wood);
+    font-size: var(--step--1);
+  }
+  .bottle__name {
+    font-size: var(--step-1);
+    line-height: 1.2;
+  }
+  .bottle__name a {
+    color: var(--green-900);
+    text-decoration: none;
+  }
+  .bottle__name a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .bottle {
+    position: relative;
+  }
+  .bottle__name a:focus-visible {
+    outline: none;
+  }
+  .bottle:has(.bottle__name a:focus-visible) {
+    box-shadow: var(--focus-ring);
+  }
+  .bottle__price {
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .bottle__state {
+    font-weight: 600;
+    color: var(--copper-ink);
+  }
+  .bottle__compare {
+    position: relative;
+    z-index: 1;
+    margin-block-start: var(--space-2xs);
+  }
+</style>

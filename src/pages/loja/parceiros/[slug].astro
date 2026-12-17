@@ -1,0 +1,45 @@
+---
+import BottleCard from "../../../components/store/BottleCard.astro";
+import StoreBar from "../../../components/store/StoreBar.astro";
+import Base from "../../../layouts/Base.astro";
+import { storeCatalog } from "../../../lib/store";
+
+const products = (await storeCatalog()).filter((product) => product.partnerSlug === Astro.params.slug);
+if (products.length === 0) return Astro.rewrite("/404");
+const partner = products[0]?.partnerName ?? "";
+const back = Astro.url.pathname;
+---
+
+<Base title={`${partner} na loja`} description={`Rótulos de ${partner} na loja da Esquina da Cachaça.`} noindex cacheable={false}>
+  <StoreBar />
+  <section class="section surface-white">
+    <div class="container partner">
+      <p><a class="text-link" href="/loja">← Todos os rótulos</a></p>
+      <h1 class="heading-xl">{partner}</h1>
+      <p class="lead">{products.length} {products.length === 1 ? "rótulo" : "rótulos"} na loja.</p>
+      <ul class="grid">
+        {
+          products.map((product) => (
+            <li>
+              <BottleCard product={product} back={back} />
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .partner {
+    display: grid;
+    gap: var(--space-m);
+  }
+  .grid {
+    display: grid;
+    gap: var(--space-m);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    padding: 0;
+    list-style: none;
+  }
+</style>

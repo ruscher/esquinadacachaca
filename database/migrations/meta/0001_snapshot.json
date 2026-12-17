@@ -1,5 +1,5 @@
 {
-  "id": "bdadce86-1e47-4006-b985-3a83ced39fc6",
+  "id": "6b919027-af29-4afa-a27e-829674493469",
   "prevId": "5bb79c2a-a930-4b33-b425-15afe84a33bd",
   "version": "7",
   "dialect": "postgresql",
@@ -2315,6 +2315,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
+        },
+        "blocked": {
+          "name": "blocked",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "active": {
           "name": "active",

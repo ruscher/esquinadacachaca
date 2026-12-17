@@ -1,0 +1,182 @@
+---
+import StoreBar from "../../../components/store/StoreBar.astro";
+import Base from "../../../layouts/Base.astro";
+import { formatDateTime, formatMoney } from "../../../lib/format";
+import { changeStatus, OPEN_STATUSES, orderForVisitor, STATUS_LABEL, TransitionRefused } from "../../../lib/store-orders";
+
+const code = Astro.params.code ?? "";
+const cookieName = `loja_pedido_${code}`;
+const secure = Astro.url.protocol === "https:";
+// A link from the e-mail carries the token once; it moves into a cookie scoped to this page and leaves the URL.
+const linkToken = Astro.url.searchParams.get("t");
+if (linkToken) {
+  const found = await orderForVisitor(code, linkToken);
+  if (found) {
+    Astro.cookies.set(cookieName, linkToken, { path: `/loja/pedido/${code}`, httpOnly: true, secure, sameSite: "lax", maxAge: 180 * 86_400 });
+    return Astro.redirect(`/loja/pedido/${code}`, 303);
+  }
+}
+const token = Astro.cookies.get(cookieName)?.value ?? "";
+let found = await orderForVisitor(code, token);
+let problem: string | null = null;
+if (found && Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const intent = form.get("intent");
+  try {
+    if (intent === "accept") await changeStatus(found.order.id, "accepted", { note: "Interesse confirmado pelo cliente." });
+    else if (intent === "cancel" && form.get("confirm") === "on") await changeStatus(found.order.id, "cancelled", { note: "Cancelado pelo cliente." });
+    else problem = "Confirme a ação antes de enviar.";
+  } catch (error) {
+    if (!(error instanceof TransitionRefused)) throw error;
+    problem = error.message;
+  }
+  found = await orderForVisitor(code, token);
+}
+if (!found) Astro.response.status = 404;
+const order = found?.order;
+const privateLink = order && Astro.url.searchParams.has("novo") ? new URL(`/loja/pedido/${order.code}?t=${token}`, Astro.url).toString() : null;
+---
+
+<Base title={order ? `Pedido ${order.code}` : "Pedido não encontrado"} description="Acompanhamento do pedido da loja." noindex cacheable={false}>
+  <StoreBar />
+  <section class="section surface-white">
+    <div class="container order">
+      {
+        !found || !order ? (
+          <>
+            <h1 class="heading-xl">Pedido não encontrado</h1>
+            <p class="lead">O link está incompleto ou expirou. Use o link enviado por e-mail ou fale com a equipe informando o protocolo.</p>
+          </>
+        ) : (
+          <>
+            <p class="eyebrow">Protocolo {order.code}</p>
+            <h1 class="heading-xl">{STATUS_LABEL[order.status]}</h1>
+            {order.status === "received" && (
+              <p class="lead">Seu pedido foi recebido! Nossa equipe vai conferir a disponibilidade dos produtos e as condições de entrega. Nenhum valor foi cobrado.</p>
+            )}
+            {privateLink && (
+              <div class="notice" role="status">
+                <p>Guarde este link para acompanhar a resposta. Ele é pessoal: não o compartilhe.</p>
+                <p class="order__link">{privateLink}</p>
+              </div>
+            )}
+            {problem && (
+              <p class="notice notice--error" role="alert">
+                {problem}
+              </p>
+            )}
+
+            {order.status === "quoted" && order.quoteValidUntil && (
+              <section class="panel quote" aria-labelledby="quote-title">
+                <h2 id="quote-title">Orçamento da equipe</h2>
+                <p>
+                  Produtos: <strong>{formatMoney(order.quoteCents ?? 0)}</strong>
+                </p>
+                <p>
+                  Frete: <strong>{order.fulfillment === "pickup" ? "retirada, sem frete" : formatMoney(order.quoteShippingCents ?? 0)}</strong>
+                </p>
+                <p class="quote__total">Total: {formatMoney((order.quoteCents ?? 0) + (order.quoteShippingCents ?? 0))}</p>
+                {order.quoteNote && <p>{order.quoteNote}</p>}
+                <p class="muted">Válido até {formatDateTime(order.quoteValidUntil)}. Confirmar o interesse não gera cobrança: a equipe combina o pagamento com você.</p>
+                <form method="post">
+                  <button class="button" type="submit" name="intent" value="accept">
+                    Confirmo meu interesse
+                  </button>
+                </form>
+              </section>
+            )}
+
+            <section class="panel" aria-labelledby="items-title">
+              <h2 id="items-title">Itens solicitados</h2>
+              <ul class="items">
+                {found.items.map((item) => (
+                  <li>
+                    <span>
+                      {item.quantity} × {item.productName} {item.volumeMl} mL
+                    </span>
+                    <span>{item.unitPriceCents !== null ? formatMoney(item.unitPriceCents * item.quantity) : "Preço a confirmar"}</span>
+                  </li>
+                ))}
+              </ul>
+              <p>
+                {order.fulfillment === "pickup"
+                  ? "Retirada na Esquina."
+                  : `Entrega no CEP ${order.postalCode?.replace(/(\d{5})(\d{3})/, "$1-$2")}: ${order.shippingCents !== null ? formatMoney(order.shippingCents) : "frete a calcular"}.`}
+              </p>
+              <p>Pagamento: não iniciado. Nenhum valor foi cobrado.</p>
+            </section>
+
+            <section class="panel" aria-labelledby="history-title">
+              <h2 id="history-title">Histórico</h2>
+              <ol class="history">
+                {found.events.map((event) => (
+                  <li>
+                    <strong>{STATUS_LABEL[event.status]}</strong> <span class="muted">{formatDateTime(event.createdAt)}</span>
+                    {event.note && <p>{event.note}</p>}
+                  </li>
+                ))}
+              </ol>
+            </section>
+
+            {OPEN_STATUSES.includes(order.status) && (
+              <form method="post" class="panel cancel">
+                <label class="check">
+                  <input type="checkbox" name="confirm" required />
+                  <span>Quero cancelar este pedido.</span>
+                </label>
+                <button class="button button--ghost button--small" type="submit" name="intent" value="cancel">
+                  Cancelar pedido
+                </button>
+              </form>
+            )}
+          </>
+        )
+      }
+    </div>
+  </section>
+</Base>
+
+<style>
+  .order {
+    display: grid;
+    gap: var(--space-m);
+    max-width: 52rem;
+  }
+  .order__link {
+    font-family: ui-monospace, monospace;
+    font-size: var(--step--1);
+    overflow-wrap: anywhere;
+  }
+  .panel {
+    display: grid;
+    gap: var(--space-s);
+    padding: var(--space-m);
+    border: 1px solid var(--cream-200);
+    border-radius: var(--radius-m);
+  }
+  .panel h2 {
+    font-size: var(--step-1);
+  }
+  .quote {
+    background: var(--cream);
+  }
+  .quote__total {
+    font-size: var(--step-1);
+    font-weight: 700;
+  }
+  .items,
+  .history {
+    display: grid;
+    gap: var(--space-xs);
+    padding: 0;
+    list-style: none;
+  }
+  .items li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-s);
+  }
+  .cancel {
+    justify-items: start;
+  }
+</style>

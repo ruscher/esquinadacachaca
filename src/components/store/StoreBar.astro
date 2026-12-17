@@ -1,0 +1,55 @@
+---
+import { readCart } from "../../lib/store";
+
+/** Store navigation with the cart count, shown on every store page. */
+const items = await readCart(Astro.cookies);
+const count = items.reduce((total, item) => total + item.quantity, 0);
+---
+
+<nav class="store-bar" aria-label="Loja">
+  <div class="container store-bar__inner">
+    <a class="store-bar__home" href="/loja">Loja da Esquina</a>
+    <a class="store-bar__cart" href="/loja/carrinho">
+      Carrinho <span class="store-bar__count" aria-label={`${count} ${count === 1 ? "item" : "itens"}`}>{count}</span>
+    </a>
+  </div>
+</nav>
+
+<style>
+  .store-bar {
+    background: var(--green-900);
+    color: var(--cream);
+  }
+  .store-bar__inner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-s);
+    min-block-size: 3rem;
+  }
+  .store-bar a {
+    color: inherit;
+    font-weight: 700;
+    text-decoration: none;
+    padding-block: var(--space-2xs);
+  }
+  .store-bar a:hover {
+    text-decoration: underline;
+  }
+  .store-bar__cart {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+  }
+  .store-bar__count {
+    display: inline-grid;
+    place-items: center;
+    min-inline-size: 1.6rem;
+    block-size: 1.6rem;
+    padding-inline: 0.4rem;
+    border-radius: 999px;
+    background: var(--copper-light);
+    color: var(--coffee);
+    font-size: var(--step--1);
+  }
+</style>

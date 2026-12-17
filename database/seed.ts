@@ -8,7 +8,7 @@ import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "../src/db/schema.ts";
-import { CLUB, COURSES, FOUNDERS, GALLERY, HOME, PAGES, PARTNERS, PAYMENTS, POST_CATEGORIES, POSTS, SITE } from "./content.ts";
+import { CLUB, COURSES, FOUNDERS, GALLERY, HOME, PAGES, PARTNERS, PAYMENTS, POST_CATEGORIES, POSTS, SITE, STORE } from "./content.ts";
 import { markPhotoRefreshCurrent } from "./photo-refresh.ts";
 import { importCatalog, readCatalog } from "./store-catalog.ts";
 
@@ -60,7 +60,7 @@ function mediaId(ids: Map<string, string>, slug: string): string {
 }
 
 async function seedSettings(): Promise<void> {
-  const documents = { site: SITE, home: HOME, club: CLUB, payments: PAYMENTS, courses: COURSES };
+  const documents = { site: SITE, home: HOME, club: CLUB, payments: PAYMENTS, courses: COURSES, store: STORE };
   for (const [key, value] of Object.entries(documents)) {
     await db.insert(schema.settings).values({ key, value }).onConflictDoNothing();
   }

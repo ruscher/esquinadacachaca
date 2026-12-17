@@ -66,7 +66,15 @@ export const coursesSchema = z.object({
   modalities: z.array(z.object({ title: z.string().min(2).max(60), description: z.string().min(2).max(160) })).max(12),
 });
 
-const SCHEMAS = { site: siteSchema, club: clubSchema, payments: paymentSchema, home: homeSchema, courses: coursesSchema } as const;
+export const storeSchema = z.object({
+  // Where deliveries leave from; confirm with the team that ships before relying on it.
+  originPostalCode: z.string().regex(/^\d{8}$/),
+  pickupEnabled: z.boolean(),
+  pickupInstructions: z.string().min(10).max(600),
+  quoteValidityDays: z.number().int().min(1).max(30),
+});
+
+const SCHEMAS = { site: siteSchema, club: clubSchema, payments: paymentSchema, home: homeSchema, courses: coursesSchema, store: storeSchema } as const;
 export type SettingKey = keyof typeof SCHEMAS;
 export type SettingValue<K extends SettingKey> = z.infer<(typeof SCHEMAS)[K]>;
 

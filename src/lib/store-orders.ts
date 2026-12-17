@@ -1,0 +1,433 @@
+import { SESSION_SECRET, STORE_CHECKOUT_MODE, STORE_ORDERS_EMAIL } from "astro:env/server";
+import { createHmac, randomInt } from "node:crypto";
+import { and, asc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import { z } from "zod";
+import { db, type Transaction } from "../db";
+import { pages, shippingRates, stockMovements, storeOrderEvents, storeOrderItems, storeOrders, storeVariants } from "../db/schema";
+import type { AgeCheck } from "./age-gate";
+import { safeEqual, sha256 } from "./crypto";
+import { formatMoney } from "./format";
+import { mailConfigured, sendMailWithin } from "./mail";
+import { getSetting } from "./settings";
+import { type CartSummary, summarize } from "./store";
+
+/**
+ * Store requests. While payments are off (the only mode built so far) a request is
+ * a priced list the team confirms by hand: nothing is charged, reserved or shipped
+ * when it is sent. Totals are recomputed here; the browser only says what it saw,
+ * as a fingerprint, so any change between review and submission asks for a new review.
+ */
+
+export type CheckoutMode = "request_only";
+
+/** Only "request_only" exists: an unknown or missing value, or a payment mode not built yet, keeps charges off. */
+export function checkoutMode(): { mode: CheckoutMode; requested: string | null } {
+  return { mode: "request_only", requested: STORE_CHECKOUT_MODE ?? null };
+}
+
+export type OrderStatus = (typeof storeOrders.$inferSelect)["status"];
+export const OPEN_STATUSES: OrderStatus[] = ["received", "reviewing", "awaiting_info", "quoted"];
+
+export const STATUS_LABEL: Record<OrderStatus, string> = {
+  received: "Pedido recebido · aguardando análise",
+  reviewing: "Em análise pela equipe",
+  awaiting_info: "Aguardando informações suas",
+  quoted: "Orçamento enviado",
+  accepted: "Interesse confirmado",
+  cancelled: "Cancelado",
+  expired: "Expirado",
+};
+
+/* ---------- Shipping ---------- */
+
+export type ShippingQuote =
+  | { kind: "pickup" }
+  | { kind: "rate"; label: string; priceCents: number; businessDays: number }
+  | { kind: "manual"; reason: "weight" | "no-rate" }
+  | { kind: "blocked" };
+
+export function normalizePostalCode(input: string): string | null {
+  const digits = input.replace(/\D/g, "");
+  return /^\d{8}$/.test(digits) ? digits : null;
+}
+
+/**
+ * The store's own table: the cheapest active rate whose postal range covers the
+ * destination and whose ceiling covers the weight. A blocked range refuses delivery.
+ * Without a known weight or a matching rate the team quotes the freight by hand.
+ */
+export async function quoteShipping(postalCode: string, weightG: number | null): Promise<ShippingQuote> {
+  const covering = await db
+    .select()
+    .from(shippingRates)
+    .where(and(eq(shippingRates.active, true), lte(shippingRates.postalFrom, postalCode), gte(shippingRates.postalTo, postalCode)))
+    .orderBy(asc(shippingRates.priceCents));
+  if (covering.some((rate) => rate.blocked)) return { kind: "blocked" };
+  if (weightG === null) return { kind: "manual", reason: "weight" };
+  const rate = covering.find((candidate) => candidate.maxWeightG >= weightG);
+  if (!rate) return { kind: "manual", reason: "no-rate" };
+  return { kind: "rate", label: rate.label, priceCents: rate.priceCents, businessDays: rate.businessDays };
+}
+
+/* ---------- Review ---------- */
+
+export type Review = {
+  summary: CartSummary;
+  shipping: ShippingQuote;
+  /** Present only when every price and the freight are known. */
+  totalCents: number | null;
+  fingerprint: string;
+};
+
+export async function buildReview(items: Parameters<typeof summarize>[0], fulfillment: "pickup" | "delivery", postalCode: string | null): Promise<Review> {
+  const summary = await summarize(items);
+  const shipping: ShippingQuote = fulfillment === "pickup" || !postalCode ? { kind: "pickup" } : await quoteShipping(postalCode, summary.weightG);
+  const shippingCents = shipping.kind === "rate" ? shipping.priceCents : shipping.kind === "pickup" ? 0 : null;
+  const complete = summary.pendingLines === 0 && shippingCents !== null && summary.lines.every((line) => line.lineCents !== null);
+  const totalCents = complete && shippingCents !== null ? summary.knownSubtotalCents + shippingCents : null;
+  const seen = {
+    lines: summary.lines.map((line) => [line.sku, line.quantity, line.unitPriceCents, line.offer.state, line.problem]),
+    fulfillment,
+    postalCode,
+    shipping,
+  };
+  return { summary, shipping, totalCents, fingerprint: sha256(JSON.stringify(seen)) };
+}
+
+/* ---------- Submission ---------- */
+
+const digits = (value: string) => value.replace(/\D/g, "");
+
+export const requestSchema = z
+  .object({
+    attempt: z.string().regex(/^[\w-]{20,64}$/),
+    fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+    fulfillment: z.enum(["pickup", "delivery"]),
+    name: z.string().trim().min(3, "Informe seu nome.").max(120),
+    email: z.union([z.email("Informe um e-mail válido.").trim().toLowerCase().max(254), z.literal("")]),
+    phone: z
+      .string()
+      .transform(digits)
+      .pipe(z.union([z.string().regex(/^\d{10,11}$/, "Informe o telefone com DDD."), z.literal("")])),
+    postalCode: z.string().max(12).default(""),
+    street: z.string().trim().max(160).default(""),
+    number: z.string().trim().max(20).default(""),
+    complement: z.string().trim().max(80).default(""),
+    district: z.string().trim().max(80).default(""),
+    city: z.string().trim().max(80).default(""),
+    region: z.string().trim().toUpperCase().max(2).default(""),
+    note: z.string().trim().max(500).default(""),
+    terms: z.literal("on", { error: "Confirme que leu as condições da solicitação." }),
+    adult: z.literal("on", { error: "Confirme que a retirada ou o recebimento será feito por maior de 18 anos com documento." }),
+    marketing: z.literal("on").optional(),
+  })
+  .superRefine((value, context) => {
+    if (!value.email && !value.phone) context.addIssue({ code: "custom", path: ["email"], message: "Informe um e-mail ou um telefone para retorno." });
+    if (value.fulfillment === "delivery") {
+      if (!normalizePostalCode(value.postalCode)) context.addIssue({ code: "custom", path: ["postalCode"], message: "Informe um CEP com 8 dígitos." });
+      for (const field of ["street", "number", "district", "city"] as const) {
+        if (value[field].length < 1) context.addIssue({ code: "custom", path: [field], message: "Campo obrigatório para entrega." });
+      }
+      if (!/^[A-Z]{2}$/.test(value.region)) context.addIssue({ code: "custom", path: ["region"], message: "Informe a UF." });
+    }
+  });
+export type RequestInput = z.infer<typeof requestSchema>;
+
+/** The private link token of an attempt; only the browser that loaded the review knows the attempt. */
+function accessToken(attempt: string): string {
+  return createHmac("sha256", SESSION_SECRET).update(`store-order-access:${attempt}`).digest("base64url");
+}
+
+function orderCode(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  return `LJ-${Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join("")}`;
+}
+
+async function termsVersion(): Promise<string> {
+  const page = await db.query.pages.findFirst({ where: eq(pages.slug, "termos"), columns: { updatedAt: true } });
+  if (!page) throw new Error("The terms page is missing");
+  return page.updatedAt.toISOString();
+}
+
+export type SubmitResult =
+  | { kind: "created"; code: string; token: string; orderId: string }
+  | { kind: "repeated"; code: string; token: string }
+  | { kind: "changed"; review: Review }
+  | { kind: "blocked"; review: Review };
+
+/**
+ * Records a request exactly once per attempt. A double tap, a timeout followed by a
+ * resend or a second tab with the same review all land on the first order.
+ */
+export async function submitRequest(input: RequestInput, items: Parameters<typeof summarize>[0], age: AgeCheck): Promise<SubmitResult> {
+  const attemptHash = sha256(input.attempt);
+  const token = accessToken(input.attempt);
+  const previous = await db.query.storeOrders.findFirst({ where: eq(storeOrders.attemptKey, attemptHash), columns: { code: true } });
+  if (previous) return { kind: "repeated", code: previous.code, token };
+
+  const postalCode = input.fulfillment === "delivery" ? normalizePostalCode(input.postalCode) : null;
+  const review = await buildReview(items, input.fulfillment, postalCode);
+  if (!safeEqual(review.fingerprint, input.fingerprint)) return { kind: "changed", review };
+  if (!review.summary.orderable || review.shipping.kind === "blocked") return { kind: "blocked", review };
+
+  const version = await termsVersion();
+  const shippingCents = review.shipping.kind === "rate" ? review.shipping.priceCents : review.shipping.kind === "pickup" ? 0 : null;
+  const code = orderCode();
+  const created = await db.transaction(async (tx) => {
+    const [order] = await tx
+      .insert(storeOrders)
+      .values({
+        code,
+        attemptKey: attemptHash,
+        accessTokenHash: sha256(token),
+        fulfillment: input.fulfillment,
+        contactName: input.name,
+        contactEmail: input.email || null,
+        contactPhone: input.phone || null,
+        postalCode,
+        address:
+          input.fulfillment === "delivery"
+            ? { street: input.street, number: input.number, complement: input.complement, district: input.district, city: input.city, region: input.region }
+            : null,
+        note: input.note || null,
+        knownSubtotalCents: review.summary.knownSubtotalCents,
+        pendingItems: review.summary.pendingLines,
+        shippingCents,
+        shippingDays: review.shipping.kind === "rate" ? review.shipping.businessDays : null,
+        totalCents: review.totalCents,
+        termsVersion: version,
+        termsAcceptedAt: new Date(),
+        ageProvider: age.provider,
+        ageVerifiedAt: age.verifiedAt,
+        marketingConsent: input.marketing === "on",
+      })
+      .onConflictDoNothing({ target: storeOrders.attemptKey })
+      .returning({ id: storeOrders.id });
+    // A concurrent submission of the same attempt won the insert.
+    if (!order) return null;
+    await tx.insert(storeOrderItems).values(
+      review.summary.lines.map((line) => ({
+        orderId: order.id,
+        variantId: line.variantId,
+        sku: line.sku,
+        productName: line.productName,
+        volumeMl: line.volumeMl,
+        quantity: line.quantity,
+        unitPriceCents: line.unitPriceCents,
+      })),
+    );
+    await tx.insert(storeOrderEvents).values({ orderId: order.id, status: "received", note: null });
+    return order.id;
+  });
+  if (!created) {
+    const winner = await db.query.storeOrders.findFirst({ where: eq(storeOrders.attemptKey, attemptHash), columns: { code: true } });
+    if (!winner) throw new Error("Order attempt vanished after a conflict");
+    return { kind: "repeated", code: winner.code, token };
+  }
+  return { kind: "created", code, token, orderId: created };
+}
+
+/* ---------- Customer access ---------- */
+
+export async function orderForVisitor(code: string, token: string) {
+  if (!/^LJ-[A-Z0-9]{8}$/.test(code) || token.length < 20 || token.length > 100) return null;
+  await expireQuotes();
+  const order = await db.query.storeOrders.findFirst({ where: eq(storeOrders.code, code) });
+  if (!order || !safeEqual(order.accessTokenHash, sha256(token))) return null;
+  const [items, events] = await Promise.all([
+    db.select().from(storeOrderItems).where(eq(storeOrderItems.orderId, order.id)),
+    db.select().from(storeOrderEvents).where(eq(storeOrderEvents.orderId, order.id)).orderBy(asc(storeOrderEvents.createdAt)),
+  ]);
+  return { order, items, events };
+}
+
+/* ---------- Status changes ---------- */
+
+export class TransitionRefused extends Error {}
+
+const ALLOWED: Record<OrderStatus, OrderStatus[]> = {
+  received: ["reviewing", "awaiting_info", "quoted", "cancelled"],
+  reviewing: ["awaiting_info", "quoted", "cancelled"],
+  awaiting_info: ["reviewing", "quoted", "cancelled"],
+  quoted: ["quoted", "accepted", "cancelled", "expired"],
+  accepted: ["cancelled"],
+  cancelled: [],
+  expired: [],
+};
+
+type Quote = { goodsCents: number; shippingCents: number | null; note: string; validUntil: Date; reserve: boolean };
+
+/**
+ * Moves an order to `next` under a row lock, so two people (or a person and the
+ * expiry) never both act on the same state. Cancelling or expiring releases the
+ * order's stock reservations once.
+ */
+export async function changeStatus(
+  orderId: string,
+  next: OrderStatus,
+  options: { note?: string | null; userId?: string | null; quote?: Quote },
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [order] = await tx.select().from(storeOrders).where(eq(storeOrders.id, orderId)).for("update");
+    if (!order) throw new TransitionRefused("Pedido não encontrado.");
+    if (!ALLOWED[order.status].includes(next))
+      throw new TransitionRefused(`Um pedido "${STATUS_LABEL[order.status]}" não pode passar para "${STATUS_LABEL[next]}".`);
+    const now = new Date();
+    const changes: Partial<typeof storeOrders.$inferInsert> = { status: next };
+    if (next === "quoted") {
+      const quote = options.quote;
+      if (!quote) throw new TransitionRefused("Informe o orçamento.");
+      if (quote.validUntil <= now) throw new TransitionRefused("A validade do orçamento precisa estar no futuro.");
+      if (order.fulfillment === "delivery" && quote.shippingCents === null) throw new TransitionRefused("Informe o frete do orçamento.");
+      await releaseReservations(tx, order.id, options.userId ?? null);
+      if (quote.reserve) await reserveForOrder(tx, order.id, options.userId ?? null);
+      Object.assign(changes, {
+        quoteCents: quote.goodsCents,
+        quoteShippingCents: order.fulfillment === "pickup" ? 0 : quote.shippingCents,
+        quoteNote: quote.note,
+        quoteValidUntil: quote.validUntil,
+        quotedAt: now,
+      });
+    }
+    if (next === "accepted") {
+      if (!order.quoteValidUntil || order.quoteValidUntil <= now) throw new TransitionRefused("O orçamento expirou.");
+      changes.acceptedAt = now;
+    }
+    if (next === "cancelled" || next === "expired") {
+      await releaseReservations(tx, order.id, options.userId ?? null);
+      changes.closedAt = now;
+    }
+    await tx.update(storeOrders).set(changes).where(eq(storeOrders.id, order.id));
+    await tx.insert(storeOrderEvents).values({ orderId: order.id, status: next, note: options.note ?? null, userId: options.userId ?? null });
+  });
+}
+
+/** Reserves every counted item of an order; variants are locked in id order so two orders never deadlock. */
+async function reserveForOrder(tx: Transaction, orderId: string, userId: string | null): Promise<void> {
+  const items = await tx.select().from(storeOrderItems).where(eq(storeOrderItems.orderId, orderId)).orderBy(asc(storeOrderItems.variantId));
+  const variants = await tx
+    .select()
+    .from(storeVariants)
+    .where(
+      inArray(
+        storeVariants.id,
+        items.map((item) => item.variantId),
+      ),
+    )
+    .orderBy(asc(storeVariants.id))
+    .for("update");
+  const byId = new Map(variants.map((variant) => [variant.id, variant]));
+  for (const item of items) {
+    const variant = byId.get(item.variantId);
+    if (!variant || variant.onHand === null) continue;
+    if (variant.onHand - variant.reserved < item.quantity) throw new TransitionRefused(`Saldo insuficiente de ${item.sku} para reservar ${item.quantity}.`);
+    await tx
+      .update(storeVariants)
+      .set({ reserved: sql`${storeVariants.reserved} + ${item.quantity}` })
+      .where(eq(storeVariants.id, variant.id));
+    await tx.insert(stockMovements).values({ variantId: variant.id, reason: "reserve", reservedDelta: item.quantity, orderId, userId });
+  }
+}
+
+/** Gives back what the order still holds, computed from the ledger, so a second release finds nothing. */
+async function releaseReservations(tx: Transaction, orderId: string, userId: string | null): Promise<void> {
+  const held = await tx
+    .select({ variantId: stockMovements.variantId, quantity: sql<number>`sum(${stockMovements.reservedDelta})::int` })
+    .from(stockMovements)
+    .where(eq(stockMovements.orderId, orderId))
+    .groupBy(stockMovements.variantId)
+    .orderBy(asc(stockMovements.variantId));
+  for (const { variantId, quantity } of held) {
+    if (quantity <= 0) continue;
+    await tx.select({ id: storeVariants.id }).from(storeVariants).where(eq(storeVariants.id, variantId)).for("update");
+    await tx
+      .update(storeVariants)
+      .set({ reserved: sql`${storeVariants.reserved} - ${quantity}` })
+      .where(eq(storeVariants.id, variantId));
+    await tx.insert(stockMovements).values({ variantId, reason: "release", reservedDelta: -quantity, orderId, userId });
+  }
+}
+
+/** Expires quotes past their validity; runs before reads, so no timer is needed for correctness. */
+export async function expireQuotes(now = new Date()): Promise<number> {
+  const due = await db
+    .select({ id: storeOrders.id })
+    .from(storeOrders)
+    .where(and(eq(storeOrders.status, "quoted"), lt(storeOrders.quoteValidUntil, now)));
+  let expired = 0;
+  for (const { id } of due) {
+    try {
+      await changeStatus(id, "expired", { note: "Validade do orçamento encerrada." });
+      expired++;
+    } catch (error) {
+      // Another request moved it first (accepted or expired it): nothing left to do here.
+      if (!(error instanceof TransitionRefused)) throw error;
+    }
+  }
+  return expired;
+}
+
+/* ---------- Notifications ---------- */
+
+const NOTIFY_ATTEMPTS = 5;
+
+/** Tells the team about a new request. Failures leave it for the cron retry; the request itself is already saved. */
+export async function notifyTeam(orderId: string, origin: string): Promise<boolean> {
+  if (!mailConfigured() || !STORE_ORDERS_EMAIL) return false;
+  const order = await db.query.storeOrders.findFirst({ where: and(eq(storeOrders.id, orderId), isNull(storeOrders.notifiedAt)) });
+  if (!order || order.notifyAttempts >= NOTIFY_ATTEMPTS) return false;
+  await db
+    .update(storeOrders)
+    .set({ notifyAttempts: sql`${storeOrders.notifyAttempts} + 1` })
+    .where(eq(storeOrders.id, order.id));
+  const sent = await sendMailWithin(
+    {
+      to: STORE_ORDERS_EMAIL,
+      subject: `Nova solicitação da loja ${order.code}`,
+      paragraphs: [
+        `Chegou a solicitação ${order.code} (${order.fulfillment === "pickup" ? "retirada" : "entrega"}).`,
+        order.pendingItems > 0 ? `${order.pendingItems} item(ns) aguardam preço ou saldo.` : `Subtotal conhecido: ${formatMoney(order.knownSubtotalCents)}.`,
+        "Os dados de contato estão no painel. Nenhum valor foi cobrado.",
+      ],
+      action: { label: "Abrir no painel", url: new URL(`/admin/loja/pedidos/${order.id}`, origin).toString() },
+    },
+    4000,
+  );
+  if (sent) await db.update(storeOrders).set({ notifiedAt: new Date() }).where(eq(storeOrders.id, order.id));
+  return sent;
+}
+
+/** Confirmation to the customer with their private link; sent once, right after the request. */
+export async function confirmToCustomer(order: { code: string; contactEmail: string | null; contactName: string }, link: string): Promise<boolean> {
+  if (!mailConfigured() || !order.contactEmail) return false;
+  return sendMailWithin(
+    {
+      to: order.contactEmail,
+      subject: `Recebemos sua solicitação ${order.code}`,
+      paragraphs: [
+        `Olá, ${order.contactName.split(" ")[0]}.`,
+        "Seu pedido foi recebido! Nossa equipe vai conferir a disponibilidade dos produtos e as condições de entrega. Nenhum valor foi cobrado.",
+        "Use o link abaixo para acompanhar a resposta. Ele é pessoal: não o compartilhe.",
+      ],
+      action: { label: "Acompanhar pedido", url: link },
+    },
+    4000,
+  );
+}
+
+/** Cron: retries team notifications that failed and expires overdue quotes. */
+export async function storeHousekeeping(origin: string): Promise<{ notified: number; expired: number }> {
+  const expired = await expireQuotes();
+  const pending = await db
+    .select({ id: storeOrders.id })
+    .from(storeOrders)
+    .where(and(isNull(storeOrders.notifiedAt), lt(storeOrders.notifyAttempts, NOTIFY_ATTEMPTS)))
+    .limit(20);
+  let notified = 0;
+  for (const { id } of pending) if (await notifyTeam(id, origin)) notified++;
+  return { notified, expired };
+}
+
+export async function quoteValidityDays(): Promise<number> {
+  return (await getSetting("store")).quoteValidityDays;
+}

@@ -50,6 +50,14 @@ export const CLUB = {
   ],
 };
 
+export const STORE = {
+  originPostalCode: "70730640",
+  pickupEnabled: true,
+  pickupInstructions:
+    "Retirada na Esquina da Cachaça (SCRN 704/705, Bloco D, Loja 42, Asa Norte) depois da confirmação da equipe. Leve um documento com foto: a entrega é feita somente a maiores de 18 anos.",
+  quoteValidityDays: 5,
+};
+
 export const PAYMENTS = { pix: true, creditCard: true, boleto: false, holdMinutes: 60, boletoHoldDays: 5 };
 
 export const COURSES = {

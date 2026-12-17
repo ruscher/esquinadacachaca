@@ -1,0 +1,101 @@
+---
+import StoreBar from "../../components/store/StoreBar.astro";
+import Base from "../../layouts/Base.astro";
+import { formatMoney } from "../../lib/format";
+import { offerOf, storeCatalog, woodOf } from "../../lib/store";
+
+const wanted = [...new Set(Astro.url.searchParams.getAll("p"))].slice(0, 3);
+const catalog = await storeCatalog();
+const products = wanted.flatMap((slug) => catalog.filter((product) => product.slug === slug));
+const tooMany = Astro.url.searchParams.getAll("p").length > 3;
+const rows: [string, (product: (typeof products)[number]) => string][] = [
+  ["Produtor", (product) => product.partnerName],
+  ["Linha", (product) => product.line],
+  ["Madeira", (product) => woodOf(product)],
+  ["Graduação", (product) => (product.abvTenths !== null ? `${(product.abvTenths / 10).toLocaleString("pt-BR")}% vol.` : "Não informada")],
+  ["Aroma", (product) => product.aroma.join(", ") || "Não informado"],
+  ["Sabor", (product) => product.flavor.join(", ") || "Não informado"],
+  ["Combina com", (product) => product.pairing.join(", ") || "Não informado"],
+  [
+    "Volumes e preços",
+    (product) =>
+      product.variants
+        .map((variant) => {
+          const state = offerOf(product, variant).state;
+          const price = variant.priceCents !== null ? formatMoney(variant.priceCents) : "sob consulta";
+          return `${variant.volumeMl} mL: ${state === "unavailable" ? "indisponível" : price}`;
+        })
+        .join("; "),
+  ],
+];
+---
+
+<Base title="Comparar rótulos" description="Comparação de rótulos da loja." noindex cacheable={false}>
+  <StoreBar />
+  <section class="section surface-white">
+    <div class="container compare">
+      <p><a class="text-link" href="/loja">← Voltar para a loja</a></p>
+      <h1 class="heading-xl">Comparar rótulos</h1>
+      {tooMany && <p class="notice notice--warning" role="status">A comparação mostra até 3 rótulos; mantivemos os 3 primeiros.</p>}
+      {
+        products.length < 2 ? (
+          <p class="lead">Marque de 2 a 3 rótulos na loja para comparar.</p>
+        ) : (
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Tabela de comparação">
+            <table>
+              <thead>
+                <tr>
+                  <td />
+                  {products.map((product) => (
+                    <th scope="col">
+                      <a href={`/loja/produto/${product.slug}`}>{product.name}</a>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(([label, value]) => (
+                  <tr>
+                    <th scope="row">{label}</th>
+                    {products.map((product) => (
+                      <td>{value(product)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      }
+    </div>
+  </section>
+</Base>
+
+<style>
+  .compare {
+    display: grid;
+    gap: var(--space-m);
+  }
+  .table-wrap {
+    overflow-x: auto;
+  }
+  table {
+    inline-size: 100%;
+    min-inline-size: 40rem;
+    border-collapse: collapse;
+  }
+  th,
+  td {
+    padding: var(--space-xs) var(--space-s);
+    border-block-end: 1px solid var(--cream-200);
+    text-align: start;
+    vertical-align: top;
+  }
+  tbody th {
+    color: var(--wood);
+    inline-size: 10rem;
+  }
+  thead a {
+    color: var(--green-900);
+  }
+</style>
