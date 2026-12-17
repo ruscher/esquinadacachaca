@@ -19,6 +19,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "node --env-file-if-exists=.env database/seed.ts",
     "db:photo-refresh": "node --env-file-if-exists=.env database/photo-refresh.ts",
+    "catalog:import": "node --env-file-if-exists=.env database/store-catalog.ts",
+    "catalog:check": "node scripts/collect-remedin.ts",
     "admin:create": "node --env-file-if-exists=.env database/create-admin.ts",
     "photos": "python3 -I scripts/process_photos.py",
     "brand": "python3 -I scripts/extract_brand.py",

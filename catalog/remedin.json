@@ -1,0 +1,361 @@
+{
+  "partner": {
+    "slug": "cachaca-remedin",
+    "name": "Cachaça Remedin"
+  },
+  "collectedAt": "2026-12-17",
+  "source": "https://remedincachaca.com.br/produtos",
+  "products": [
+    {
+      "externalId": "prata",
+      "slug": "remedin-prata",
+      "name": "Remedin Prata",
+      "line": "Clássica",
+      "wood": null,
+      "abvTenths": 380,
+      "description": "Branca descansada em inox, sem passagem por madeira: a cana aparece inteira, leve e com final limpo.",
+      "aroma": ["cana fresca", "vegetal"],
+      "flavor": ["leve", "seco"],
+      "pairing": ["caipirinha", "drinks", "churrasco"],
+      "sourceUrl": "https://remedincachaca.com.br/produtos/prata",
+      "sourceAvailable": true,
+      "photo": "remedin-prata",
+      "sortOrder": 0,
+      "variants": [
+        {
+          "sku": "REM-PRA-50",
+          "volumeMl": 50,
+          "partnerPriceCents": 1250,
+          "weightG": 150,
+          "widthCm": 4,
+          "heightCm": 10,
+          "lengthCm": 4
+        },
+        {
+          "sku": "REM-PRA-200",
+          "volumeMl": 200,
+          "partnerPriceCents": 3500,
+          "weightG": 500,
+          "widthCm": 6,
+          "heightCm": 18,
+          "lengthCm": 6
+        },
+        {
+          "sku": "REM-PRA-500",
+          "volumeMl": 500,
+          "partnerPriceCents": 6500,
+          "weightG": 1000,
+          "widthCm": 8,
+          "heightCm": 25,
+          "lengthCm": 8
+        }
+      ]
+    },
+    {
+      "externalId": "ouro",
+      "slug": "remedin-ouro",
+      "name": "Remedin Ouro",
+      "line": "Premium",
+      "wood": "Carvalho europeu",
+      "abvTenths": 380,
+      "description": "Descansa em carvalho europeu que já guardou malte; a madeira arredonda a cana sem esconder o frescor.",
+      "aroma": ["mel", "baunilha", "especiarias"],
+      "flavor": ["macio", "levemente doce"],
+      "pairing": ["churrasco", "comida mineira", "drinks clássicos"],
+      "sourceUrl": "https://remedincachaca.com.br/produtos/ouro",
+      "sourceAvailable": true,
+      "photo": "remedin-ouro",
+      "sortOrder": 1,
+      "variants": [
+        {
+          "sku": "REM-OUR-50",
+          "volumeMl": 50,
+          "partnerPriceCents": 1250,
+          "weightG": 150,
+          "widthCm": 4,
+          "heightCm": 10,
+          "lengthCm": 4
+        },
+        {
+          "sku": "REM-OUR-200",
+          "volumeMl": 200,
+          "partnerPriceCents": 3500,
+          "weightG": 500,
+          "widthCm": 6,
+          "heightCm": 18,
+          "lengthCm": 6
+        },
+        {
+          "sku": "REM-OUR-500",
+          "volumeMl": 500,
+          "partnerPriceCents": 6500,
+          "weightG": 1000,
+          "widthCm": 8,
+          "heightCm": 25,
+          "lengthCm": 8
+        }
+      ]
+    },
+    {
+      "externalId": "jequitiba-rosa",
+      "slug": "remedin-jequitiba-rosa",
+      "name": "Remedin Jequitibá-Rosa",
+      "line": "Premium",
+      "wood": "Jequitibá-rosa",
+      "abvTenths": 380,
+      "description": "Jequitibá-rosa é uma madeira de pouca interferência: cor clara, notas herbais e florais e corpo leve.",
+      "aroma": ["cana fresca", "ervas", "floral"],
+      "flavor": ["leve", "madeira sutil"],
+      "pairing": ["degustação", "almoço", "drinks"],
+      "sourceUrl": "https://remedincachaca.com.br/produtos/jequitiba-rosa",
+      "sourceAvailable": true,
+      "photo": "remedin-jequitiba-rosa",
+      "sortOrder": 2,
+      "variants": [
+        {
+          "sku": "REM-JEQ-50",
+          "volumeMl": 50,
+          "partnerPriceCents": 1500,
+          "weightG": 150,
+          "widthCm": 4,
+          "heightCm": 10,
+          "lengthCm": 4
+        },
+        {
+          "sku": "REM-JEQ-750",
+          "volumeMl": 750,
+          "partnerPriceCents": 11000,
+          "weightG": 1400,
+          "widthCm": 9,
+          "heightCm": 30,
+          "lengthCm": 9
+        }
+      ]
+    },
+    {
+      "externalId": "amburana",
+      "slug": "remedin-amburana",
+      "name": "Remedin Amburana",
+      "line": "Premium",
+      "wood": "Amburana",
+      "abvTenths": 380,
+      "description": "A amburana traz canela, baunilha e castanha; é a mais adocicada e especiada da linha.",
+      "aroma": ["canela", "baunilha", "castanha"],
+      "flavor": ["macio", "especiado"],
+      "pairing": ["sobremesas", "queijos", "carne de porco"],
+      "sourceUrl": "https://remedincachaca.com.br/produtos/amburana",
+      "sourceAvailable": true,
+      "photo": "remedin-amburana",
+      "sortOrder": 3,
+      "variants": [
+        {
+          "sku": "REM-AMB-50",
+          "volumeMl": 50,
+          "partnerPriceCents": 1500,
+          "weightG": 150,
+          "widthCm": 4,
+          "heightCm": 10,
+          "lengthCm": 4
+        },
+        {
+          "sku": "REM-AMB-750",
+          "volumeMl": 750,
+          "partnerPriceCents": 11000,
+          "weightG": 1400,
+          "widthCm": 9,
+          "heightCm": 30,
+          "lengthCm": 9
+        }
+      ]
+    },
+    {
+      "externalId": "jatoba-do-cerrado",
+      "slug": "remedin-jatoba-do-cerrado",
+      "name": "Remedin Jatobá-do-Cerrado",
+      "line": "Extra Premium",
+      "wood": "Jatobá",
+      "abvTenths": 380,
+      "description": "Jatobá do Cerrado dá corpo e taninos: chocolate amargo, frutas vermelhas e final seco.",
+      "aroma": ["chocolate amargo", "frutas vermelhas", "tostado"],
+      "flavor": ["encorpado", "seco"],
+      "pairing": ["carnes vermelhas", "queijos maturados"],
+      "sourceUrl": "https://remedincachaca.com.br/produtos/jatoba-do-cerrado",
+      "sourceAvailable": false,
+      "photo": "remedin-jatoba-do-cerrado",
+      "sortOrder": 4,
+      "variants": [
+        {
+          "sku": "REM-JAT-50",
+          "volumeMl": 50,
+          "partnerPriceCents": 1500,
+          "weightG": 150,
+          "widthCm": 4,
+          "heightCm": 10,
+          "lengthCm": 4
+        },
+        {
+          "sku": "REM-JAT-750",
+          "volumeMl": 750,
+          "partnerPriceCents": 15000,
+          "weightG": 1400,
+          "widthCm": 9,
+          "heightCm": 30,
+          "lengthCm": 9
+        }
+      ]
+    },
+    {
+      "externalId": "defumada",
+      "slug": "remedin-defumada",
+      "name": "Remedin Defumada",
+      "line": "Extra Premium",
+      "wood": "Carvalho e jatobá",
+      "abvTenths": 380,
+      "description": "Blend de carvalho e jatobá com perfil defumado, pensado para a mesa de carnes na brasa.",
+      "aroma": ["defumado", "tostado", "caramelo"],
+      "flavor": ["intenso", "seco"],
+      "pairing": ["churrasco", "costela", "hambúrguer"],
+      "sourceUrl": "https://remedincachaca.com.br/produtos/defumada",
+      "sourceAvailable": true,
+      "photo": "remedin-defumada",
+      "sortOrder": 5,
+      "variants": [
+        {
+          "sku": "REM-DEF-50",
+          "volumeMl": 50,
+          "partnerPriceCents": 2000,
+          "weightG": 150,
+          "widthCm": 4,
+          "heightCm": 10,
+          "lengthCm": 4
+        },
+        {
+          "sku": "REM-DEF-200",
+          "volumeMl": 200,
+          "partnerPriceCents": null,
+          "weightG": null,
+          "widthCm": null,
+          "heightCm": null,
+          "lengthCm": null
+        },
+        {
+          "sku": "REM-DEF-750",
+          "volumeMl": 750,
+          "partnerPriceCents": 25000,
+          "weightG": 1400,
+          "widthCm": 9,
+          "heightCm": 30,
+          "lengthCm": 9
+        }
+      ]
+    },
+    {
+      "externalId": "extra-premium",
+      "slug": "remedin-extra-premium",
+      "name": "Remedin Extra Premium",
+      "line": "Extra Premium",
+      "wood": "Carvalho francês",
+      "abvTenths": 380,
+      "description": "Envelhecida em carvalho francês que guardou malte; madeira integrada, final longo e aveludado.",
+      "aroma": ["baunilha", "mel", "frutas secas"],
+      "flavor": ["complexo", "aveludado"],
+      "pairing": ["degustação", "presente"],
+      "sourceUrl": "https://remedincachaca.com.br/produtos/extra-premium",
+      "sourceAvailable": true,
+      "photo": "remedin-extra-premium",
+      "sortOrder": 6,
+      "variants": [
+        {
+          "sku": "REM-EXP-750",
+          "volumeMl": 750,
+          "partnerPriceCents": 18000,
+          "weightG": 1400,
+          "widthCm": 9,
+          "heightCm": 30,
+          "lengthCm": 9
+        }
+      ]
+    },
+    {
+      "externalId": "organica-prata",
+      "slug": "remedin-organica-prata",
+      "name": "Remedin Orgânica Prata",
+      "line": "Orgânica",
+      "wood": null,
+      "abvTenths": 380,
+      "description": "Versão orgânica da branca, descansada em inox: cana fresca, dulçor natural e final suave.",
+      "aroma": ["cana fresca", "vegetal"],
+      "flavor": ["leve", "seco"],
+      "pairing": ["drinks", "pratos frescos"],
+      "sourceUrl": "https://remedincachaca.com.br/produtos/organica-prata",
+      "sourceAvailable": false,
+      "photo": "remedin-organica-prata",
+      "sortOrder": 7,
+      "variants": [
+        {
+          "sku": "REM-ORP-500",
+          "volumeMl": 500,
+          "partnerPriceCents": 10000,
+          "weightG": 1000,
+          "widthCm": 8,
+          "heightCm": 25,
+          "lengthCm": 8
+        }
+      ]
+    },
+    {
+      "externalId": "organica-jatoba",
+      "slug": "remedin-organica-jatoba",
+      "name": "Remedin Orgânica Jatobá",
+      "line": "Orgânica",
+      "wood": "Jatobá",
+      "abvTenths": 380,
+      "description": "Versão orgânica em jatobá: notas terrosas, castanhas e madeira nativa, com final seco.",
+      "aroma": ["madeira nativa", "terroso", "castanha"],
+      "flavor": ["encorpado", "seco"],
+      "pairing": ["carnes vermelhas", "queijos maturados"],
+      "sourceUrl": "https://remedincachaca.com.br/produtos/organica-jatoba",
+      "sourceAvailable": false,
+      "photo": null,
+      "sortOrder": 8,
+      "variants": [
+        {
+          "sku": "REM-ORJ-500",
+          "volumeMl": 500,
+          "partnerPriceCents": 10000,
+          "weightG": 1000,
+          "widthCm": 8,
+          "heightCm": 25,
+          "lengthCm": 8
+        }
+      ]
+    },
+    {
+      "externalId": "da-onca",
+      "slug": "remedin-da-onca",
+      "name": "Remedin Da Onça",
+      "line": "Raiz",
+      "wood": null,
+      "abvTenths": 380,
+      "description": "Cachaça raiz, seca e direta, com bastante cana; feita para a mesa de boteco.",
+      "aroma": ["cana", "vegetal"],
+      "flavor": ["seco", "intenso"],
+      "pairing": ["feijoada", "churrasco", "petiscos"],
+      "sourceUrl": "https://remedincachaca.com.br/produtos/da-onca",
+      "sourceAvailable": true,
+      "photo": "remedin-da-onca",
+      "sortOrder": 9,
+      "variants": [
+        {
+          "sku": "REM-ONC-600",
+          "volumeMl": 600,
+          "partnerPriceCents": 3000,
+          "weightG": 1100,
+          "widthCm": 8,
+          "heightCm": 26,
+          "lengthCm": 8
+        }
+      ]
+    }
+  ]
+}

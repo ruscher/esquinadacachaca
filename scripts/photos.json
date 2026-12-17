@@ -4,7 +4,8 @@
     "fotosNovas": "../Fotos",
     "docs": "../docs",
     "insumos": "../ESQUINA DA CACHAÇA/INSUMOS",
-    "projeto": ".."
+    "projeto": "..",
+    "remedin": "../Fotos/loja/remedin"
   },
   "photos": [
     {
@@ -520,6 +521,87 @@
       "category": "parceiros",
       "focal": [50, 50],
       "alt": "Logotipo da Cachaça Remedin"
+    },
+    {
+      "id": "remedin-prata",
+      "src": "remedin/remedin-prata.webp",
+      "crop": [0.2351, 0.0, 0.7583, 1.0],
+      "grade": "finished",
+      "category": "loja",
+      "focal": [50, 50],
+      "alt": "Garrafa da cachaça Remedin Prata, branca"
+    },
+    {
+      "id": "remedin-ouro",
+      "src": "remedin/remedin-ouro.webp",
+      "crop": [0.2366, 0.0, 0.7568, 1.0],
+      "grade": "finished",
+      "category": "loja",
+      "focal": [50, 50],
+      "alt": "Garrafa da cachaça Remedin Ouro, envelhecida em carvalho europeu"
+    },
+    {
+      "id": "remedin-jequitiba-rosa",
+      "src": "remedin/remedin-jequitiba-rosa.webp",
+      "crop": [0.2927, 0.1717, 0.7073, 1.0],
+      "grade": "finished",
+      "category": "loja",
+      "focal": [50, 50],
+      "alt": "Garrafa da cachaça Remedin Jequitibá-Rosa, envelhecida em jequitibá-rosa"
+    },
+    {
+      "id": "remedin-amburana",
+      "src": "remedin/remedin-amburana.webp",
+      "crop": [0.2902, 0.1717, 0.7048, 1.0],
+      "grade": "finished",
+      "category": "loja",
+      "focal": [50, 50],
+      "alt": "Garrafa da cachaça Remedin Amburana, envelhecida em amburana"
+    },
+    {
+      "id": "remedin-jatoba-do-cerrado",
+      "src": "remedin/remedin-jatoba-do-cerrado.webp",
+      "crop": [0.2991, 0.2073, 0.6959, 1.0],
+      "grade": "finished",
+      "category": "loja",
+      "focal": [50, 50],
+      "alt": "Garrafa da cachaça Remedin Jatobá-do-Cerrado, envelhecida em jatobá"
+    },
+    {
+      "id": "remedin-defumada",
+      "src": "remedin/remedin-defumada.webp",
+      "crop": [0.0, 0.0357, 1.0, 1.0],
+      "grade": "finished",
+      "category": "loja",
+      "focal": [50, 50],
+      "alt": "Garrafa da cachaça Remedin Defumada, envelhecida em carvalho e jatobá"
+    },
+    {
+      "id": "remedin-extra-premium",
+      "src": "remedin/remedin-extra-premium.webp",
+      "crop": [0.2902, 0.1717, 0.7048, 1.0],
+      "grade": "finished",
+      "category": "loja",
+      "focal": [50, 50],
+      "alt": "Garrafa da cachaça Remedin Extra Premium, envelhecida em carvalho francês"
+    },
+    {
+      "id": "remedin-organica-prata",
+      "src": "remedin/remedin-organica-prata.webp",
+      "crop": [0.0, 0.1012, 1.0, 1.0],
+      "grade": "finished",
+      "category": "loja",
+      "focal": [50, 50],
+      "alt": "Garrafa da cachaça Remedin Orgânica Prata, branca"
+    },
+    {
+      "id": "remedin-da-onca",
+      "src": "remedin/remedin-da-onca.webp",
+      "crop": [0.0, 0.0, 1.0, 1.0],
+      "grade": "finished",
+      "category": "loja",
+      "focal": [50, 50],
+      "alt": "Garrafa da cachaça Remedin Da Onça, branca"
     }
   ]
 }

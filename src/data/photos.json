@@ -1098,5 +1098,167 @@
    50,
    50
   ]
+ },
+ "remedin-prata": {
+  "hash": "7687cb718f",
+  "width": 1881,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1440,
+   1881
+  ],
+  "alt": "Garrafa da cachaça Remedin Prata, branca",
+  "category": "loja",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "remedin-ouro": {
+  "hash": "c65d423ac2",
+  "width": 1870,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1440,
+   1870
+  ],
+  "alt": "Garrafa da cachaça Remedin Ouro, envelhecida em carvalho europeu",
+  "category": "loja",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "remedin-jequitiba-rosa": {
+  "hash": "92fb096825",
+  "width": 1799,
+  "height": 2399,
+  "widths": [
+   480,
+   768,
+   1080,
+   1440,
+   1799
+  ],
+  "alt": "Garrafa da cachaça Remedin Jequitibá-Rosa, envelhecida em jequitibá-rosa",
+  "category": "loja",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "remedin-amburana": {
+  "hash": "8f942cb010",
+  "width": 1799,
+  "height": 2399,
+  "widths": [
+   480,
+   768,
+   1080,
+   1440,
+   1799
+  ],
+  "alt": "Garrafa da cachaça Remedin Amburana, envelhecida em amburana",
+  "category": "loja",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "remedin-jatoba-do-cerrado": {
+  "hash": "72233db75b",
+  "width": 1800,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1440,
+   1800
+  ],
+  "alt": "Garrafa da cachaça Remedin Jatobá-do-Cerrado, envelhecida em jatobá",
+  "category": "loja",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "remedin-defumada": {
+  "hash": "c2bb7a3e94",
+  "width": 1661,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1440,
+   1661
+  ],
+  "alt": "Garrafa da cachaça Remedin Defumada, envelhecida em carvalho e jatobá",
+  "category": "loja",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "remedin-extra-premium": {
+  "hash": "7f4b8ab023",
+  "width": 1799,
+  "height": 2399,
+  "widths": [
+   480,
+   768,
+   1080,
+   1440,
+   1799
+  ],
+  "alt": "Garrafa da cachaça Remedin Extra Premium, envelhecida em carvalho francês",
+  "category": "loja",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "remedin-organica-prata": {
+  "hash": "b0c8cf7bd5",
+  "width": 1782,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1440,
+   1782
+  ],
+  "alt": "Garrafa da cachaça Remedin Orgânica Prata, branca",
+  "category": "loja",
+  "focal": [
+   50,
+   50
+  ]
+ },
+ "remedin-da-onca": {
+  "hash": "01260afe02",
+  "width": 1602,
+  "height": 2400,
+  "widths": [
+   480,
+   768,
+   1080,
+   1440,
+   1602
+  ],
+  "alt": "Garrafa da cachaça Remedin Da Onça, branca",
+  "category": "loja",
+  "focal": [
+   50,
+   50
+  ]
  }
 }

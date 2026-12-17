@@ -117,6 +117,8 @@ export const partnerTier = pgEnum("partner_tier", ["extra_premium", "premium", "
 
 export const partners = pgTable("partners", {
   id: uuid().primaryKey().defaultRandom(),
+  // Stable key for catalog imports; partners without a store catalog keep it empty.
+  slug: text().unique(),
   name: text().notNull(),
   tier: partnerTier().notNull(),
   description: text().notNull(),
@@ -382,4 +384,243 @@ export const newsletterSubscriptions = pgTable(
     unsubscribedAt: at("unsubscribed_at"),
   },
   (t) => [uniqueIndex("newsletter_email_idx").on(t.email)],
+);
+
+/* ---------- Store ---------- */
+
+// One seller (Esquina da Cachaça LTDA); partners only supply the catalog.
+export const storeProducts = pgTable(
+  "store_products",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    partnerId: uuid("partner_id")
+      .notNull()
+      .references(() => partners.id, { onDelete: "restrict" }),
+    // The partner's own product id; imports match on (partner, external id).
+    externalId: text("external_id").notNull(),
+    slug: text().notNull().unique(),
+    name: text().notNull(),
+    line: text().notNull(),
+    wood: text(),
+    abvTenths: integer("abv_tenths"),
+    description: text().notNull(),
+    aroma: text().array().notNull().default(sql`'{}'::text[]`),
+    flavor: text().array().notNull().default(sql`'{}'::text[]`),
+    pairing: text().array().notNull().default(sql`'{}'::text[]`),
+    photoId: mediaRef("photo_id"),
+    sourceUrl: text("source_url"),
+    // What the partner's catalog said at the last import; null when it said nothing.
+    sourceAvailable: boolean("source_available"),
+    sourceCheckedAt: date("source_checked_at"),
+    published: boolean().notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("store_products_partner_external_idx").on(t.partnerId, t.externalId)],
+);
+
+export const storeVariants = pgTable(
+  "store_variants",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => storeProducts.id, { onDelete: "restrict" }),
+    sku: text().notNull().unique(),
+    volumeMl: integer("volume_ml").notNull(),
+    // The partner's reference price; it never sets the store price by itself.
+    partnerPriceCents: integer("partner_price_cents"),
+    // Null until a person confirms the store price.
+    priceCents: integer("price_cents"),
+    priceConfirmedAt: at("price_confirmed_at"),
+    sourceAvailable: boolean("source_available"),
+    // The store's own decision to offer this SKU.
+    sellable: boolean().notNull().default(true),
+    // Null while the shelf was never counted: unknown, never infinite.
+    onHand: integer("on_hand"),
+    reserved: integer().notNull().default(0),
+    minimum: integer(),
+    weightG: integer("weight_g"),
+    widthCm: integer("width_cm"),
+    heightCm: integer("height_cm"),
+    lengthCm: integer("length_cm"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("store_variants_product_idx").on(t.productId),
+    check("store_variants_volume_positive", sql`${t.volumeMl} > 0`),
+    check("store_variants_price_positive", sql`${t.priceCents} is null or ${t.priceCents} > 0`),
+    check("store_variants_partner_price_positive", sql`${t.partnerPriceCents} is null or ${t.partnerPriceCents} > 0`),
+    check("store_variants_stock_range", sql`${t.reserved} >= 0 and (${t.onHand} is null or ${t.reserved} <= ${t.onHand})`),
+  ],
+);
+
+export const stockReason = pgEnum("stock_reason", ["count", "receipt", "sale", "loss", "return", "reserve", "release"]);
+
+/** Ledger of every change to a SKU's shelf or reservations; the variant row holds the running totals. */
+export const stockMovements = pgTable(
+  "stock_movements",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    variantId: uuid("variant_id")
+      .notNull()
+      .references(() => storeVariants.id, { onDelete: "restrict" }),
+    reason: stockReason().notNull(),
+    onHandDelta: integer("on_hand_delta").notNull().default(0),
+    reservedDelta: integer("reserved_delta").notNull().default(0),
+    orderId: uuid("order_id").references(() => storeOrders.id, { onDelete: "restrict" }),
+    note: text(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("stock_movements_variant_idx").on(t.variantId, t.createdAt)],
+);
+
+export const storeCarts = pgTable("store_carts", {
+  // SHA-256 of the cart cookie.
+  id: text().primaryKey(),
+  items: jsonb().$type<{ variantId: string; quantity: number }[]>().notNull(),
+  updatedAt: updatedAt(),
+});
+
+/** An age check passed through a provider, bound to the visitor's cookie; only the outcome is kept. */
+export const ageVerifications = pgTable("age_verifications", {
+  // SHA-256 of the cookie token.
+  id: text().primaryKey(),
+  provider: text().notNull(),
+  // Hash of the provider's credential id: a credential is accepted once.
+  credentialHash: text("credential_hash").notNull().unique(),
+  verifiedAt: at("verified_at").notNull(),
+  expiresAt: at("expires_at").notNull(),
+});
+
+// received -> reviewing -> (awaiting_info) -> quoted -> accepted; cancelled or expired close it.
+export const storeOrderStatus = pgEnum("store_order_status", ["received", "reviewing", "awaiting_info", "quoted", "accepted", "cancelled", "expired"]);
+export const fulfillment = pgEnum("fulfillment", ["pickup", "delivery"]);
+
+export type StoreAddress = { street: string; number: string; complement: string; district: string; city: string; region: string };
+
+export const storeOrders = pgTable(
+  "store_orders",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    code: text().notNull().unique(),
+    // One submission attempt: a double tap or a resend finds the order it already made.
+    attemptKey: text("attempt_key").notNull().unique(),
+    accessTokenHash: text("access_token_hash").notNull(),
+    status: storeOrderStatus().notNull().default("received"),
+    // Requests are never charged; the paid phase widens these with its own migration.
+    paymentStatus: text("payment_status").notNull().default("not_started"),
+    shipmentStatus: text("shipment_status").notNull().default("not_started"),
+    fulfillment: fulfillment().notNull(),
+    contactName: text("contact_name").notNull(),
+    contactEmail: text("contact_email"),
+    contactPhone: text("contact_phone"),
+    postalCode: text("postal_code"),
+    address: jsonb().$type<StoreAddress>(),
+    note: text(),
+    // Totals at submission, computed on the server. Null when an item or the freight is unknown.
+    knownSubtotalCents: integer("known_subtotal_cents").notNull(),
+    pendingItems: integer("pending_items").notNull(),
+    shippingCents: integer("shipping_cents"),
+    shippingDays: integer("shipping_days"),
+    totalCents: integer("total_cents"),
+    quoteCents: integer("quote_cents"),
+    quoteShippingCents: integer("quote_shipping_cents"),
+    quoteNote: text("quote_note"),
+    quoteValidUntil: at("quote_valid_until"),
+    quotedAt: at("quoted_at"),
+    acceptedAt: at("accepted_at"),
+    termsVersion: text("terms_version").notNull(),
+    termsAcceptedAt: at("terms_accepted_at").notNull(),
+    ageProvider: text("age_provider").notNull(),
+    ageVerifiedAt: at("age_verified_at").notNull(),
+    marketingConsent: boolean("marketing_consent").notNull().default(false),
+    notifiedAt: at("notified_at"),
+    notifyAttempts: integer("notify_attempts").notNull().default(0),
+    closedAt: at("closed_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("store_orders_status_idx").on(t.status, t.createdAt),
+    check("store_orders_contact", sql`${t.contactEmail} is not null or ${t.contactPhone} is not null`),
+    check("store_orders_delivery_address", sql`${t.fulfillment} = 'pickup' or (${t.postalCode} is not null and ${t.address} is not null)`),
+    check("store_orders_unpaid", sql`${t.paymentStatus} = 'not_started' and ${t.shipmentStatus} = 'not_started'`),
+  ],
+);
+
+/** What the customer saw when submitting: later catalog edits never change it. */
+export const storeOrderItems = pgTable(
+  "store_order_items",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => storeOrders.id, { onDelete: "cascade" }),
+    variantId: uuid("variant_id")
+      .notNull()
+      .references(() => storeVariants.id, { onDelete: "restrict" }),
+    sku: text().notNull(),
+    productName: text("product_name").notNull(),
+    volumeMl: integer("volume_ml").notNull(),
+    quantity: integer().notNull(),
+    unitPriceCents: integer("unit_price_cents"),
+  },
+  (t) => [index("store_order_items_order_idx").on(t.orderId), check("store_order_items_quantity", sql`${t.quantity} between 1 and 24`)],
+);
+
+export const storeOrderEvents = pgTable(
+  "store_order_events",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => storeOrders.id, { onDelete: "cascade" }),
+    status: storeOrderStatus().notNull(),
+    note: text(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("store_order_events_order_idx").on(t.orderId, t.createdAt)],
+);
+
+export const restockAlerts = pgTable(
+  "restock_alerts",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    variantId: uuid("variant_id")
+      .notNull()
+      .references(() => storeVariants.id, { onDelete: "cascade" }),
+    email: text().notNull(),
+    consentVersion: text("consent_version").notNull(),
+    // SHA-256 of the token in the unsubscribe link.
+    tokenHash: text("token_hash").notNull(),
+    notifiedAt: at("notified_at"),
+    unsubscribedAt: at("unsubscribed_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("restock_alerts_variant_email_idx").on(t.variantId, t.email)],
+);
+
+/** Delivery table kept by the store: a postal code range, a weight ceiling, a price and a lead time. */
+export const shippingRates = pgTable(
+  "shipping_rates",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    label: text().notNull(),
+    postalFrom: text("postal_from").notNull(),
+    postalTo: text("postal_to").notNull(),
+    maxWeightG: integer("max_weight_g").notNull(),
+    priceCents: integer("price_cents").notNull(),
+    businessDays: integer("business_days").notNull(),
+    active: boolean().notNull().default(true),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("shipping_rates_postal_format", sql`${t.postalFrom} ~ '^[0-9]{8}$' and ${t.postalTo} ~ '^[0-9]{8}$' and ${t.postalFrom} <= ${t.postalTo}`),
+    check("shipping_rates_values", sql`${t.maxWeightG} > 0 and ${t.priceCents} >= 0 and ${t.businessDays} > 0`),
+  ],
 );

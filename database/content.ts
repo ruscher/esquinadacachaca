@@ -117,7 +117,14 @@ export const PARTNERS = [
   },
   { name: "Cachaçaria Lamparina", tier: "premium" as const, logo: "logo-lamparina", url: "", description: "Bar temático e coquetelaria autoral." },
   { name: "Esquina Mineira", tier: "premium" as const, logo: "logo-esquina-mineira", url: "", description: "Tradição em comida mineira autêntica." },
-  { name: "Cachaça Remedin", tier: "premium" as const, logo: "logo-remedin", url: "", description: "Tradição artesanal em alambique de cobre." },
+  {
+    name: "Cachaça Remedin",
+    slug: "cachaca-remedin",
+    tier: "premium" as const,
+    logo: "logo-remedin",
+    url: "",
+    description: "Tradição artesanal em alambique de cobre.",
+  },
 ];
 
 export const POST_CATEGORIES = [
