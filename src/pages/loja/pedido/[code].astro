@@ -77,7 +77,7 @@ const privateLink = order && Astro.url.searchParams.has("novo") ? new URL(`/loja
                 </p>
                 <p class="quote__total">Total: {formatMoney((order.quoteCents ?? 0) + (order.quoteShippingCents ?? 0))}</p>
                 {order.quoteNote && <p>{order.quoteNote}</p>}
-                <p class="muted">Válido até {formatDateTime(order.quoteValidUntil)}. Confirmar o interesse não gera cobrança: a equipe combina o pagamento com você.</p>
+                <p class="muted">Válido até {formatDateTime(order.quoteValidUntil)}. Confirmar o interesse não gera cobrança nem conclui a compra: a equipe entra em contato com os próximos passos.</p>
                 <form method="post">
                   <button class="button" type="submit" name="intent" value="accept">
                     Confirmo meu interesse

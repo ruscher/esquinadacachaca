@@ -21,6 +21,7 @@ const NAV: { href: string; label: string; permission: Permission[] | null }[] = 
   { href: "/admin", label: "Painel", permission: null },
   { href: "/admin/pedidos", label: "Pedidos e inscrições", permission: ["orders"] },
   { href: "/admin/clientes", label: "Clientes", permission: ["orders"] },
+  { href: "/admin/loja", label: "Loja", permission: ["store"] },
   { href: "/admin/financeiro", label: "Financeiro", permission: ["finance"] },
   { href: "/admin/atividades", label: "Cursos e eventos", permission: ["activities"] },
   { href: "/admin/mensagens", label: "Mensagens", permission: ["messages"] },
@@ -191,6 +192,24 @@ const isCurrent = (href: string) => (href === "/admin" ? path === "/admin" : pat
   }
   .panel h2 {
     font-size: var(--step-1);
+  }
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .tabs a {
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--cream-200);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: var(--step--1);
+  }
+  .tabs a[aria-current="page"] {
+    background: var(--green-800);
+    border-color: var(--green-800);
+    color: var(--warm-white);
   }
   .toolbar {
     display: flex;

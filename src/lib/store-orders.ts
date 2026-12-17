@@ -1,9 +1,9 @@
 import { SESSION_SECRET, STORE_CHECKOUT_MODE, STORE_ORDERS_EMAIL } from "astro:env/server";
 import { createHmac, randomInt } from "node:crypto";
-import { and, asc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, or, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Transaction } from "../db";
-import { pages, shippingRates, stockMovements, storeOrderEvents, storeOrderItems, storeOrders, storeVariants } from "../db/schema";
+import { pages, partners, shippingRates, stockMovements, storeOrderEvents, storeOrderItems, storeOrders, storeProducts, storeVariants } from "../db/schema";
 import type { AgeCheck } from "./age-gate";
 import { safeEqual, sha256 } from "./crypto";
 import { formatMoney } from "./format";
@@ -430,4 +430,67 @@ export async function storeHousekeeping(origin: string): Promise<{ notified: num
 
 export async function quoteValidityDays(): Promise<number> {
   return (await getSetting("store")).quoteValidityDays;
+}
+
+/* ---------- Team queue ---------- */
+
+export type QueueFilters = {
+  status: OrderStatus | "open" | null;
+  from: string | null;
+  to: string | null;
+  partner: string | null;
+  sku: string | null;
+  search: string;
+};
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function readQueueFilters(params: URLSearchParams): QueueFilters {
+  const status = params.get("situacao");
+  const date = (key: string) => {
+    const value = params.get(key) ?? "";
+    return ISO_DATE.test(value) ? value : null;
+  };
+  return {
+    status: status === "open" || (status !== null && status in STATUS_LABEL) ? (status as OrderStatus | "open") : null,
+    from: date("de"),
+    to: date("ate"),
+    partner: params.get("parceiro")?.slice(0, 80) || null,
+    sku: params.get("sku")?.trim().toUpperCase().slice(0, 40) || null,
+    search: (params.get("q") ?? "").trim().slice(0, 80),
+  };
+}
+
+/** Requests matching the team's filters, newest first. Dates are whole days in Brasília. */
+export async function findStoreOrders(filters: QueueFilters, limit: number) {
+  await expireQuotes();
+  const conditions: SQL[] = [];
+  if (filters.status === "open") conditions.push(inArray(storeOrders.status, OPEN_STATUSES));
+  else if (filters.status) conditions.push(eq(storeOrders.status, filters.status));
+  if (filters.from) conditions.push(gte(storeOrders.createdAt, new Date(`${filters.from}T00:00:00-03:00`)));
+  if (filters.to) conditions.push(lt(storeOrders.createdAt, new Date(new Date(`${filters.to}T00:00:00-03:00`).getTime() + 86_400_000)));
+  if (filters.sku)
+    conditions.push(
+      sql`exists (select 1 from ${storeOrderItems} where ${storeOrderItems.orderId} = ${storeOrders.id} and ${storeOrderItems.sku} = ${filters.sku})`,
+    );
+  if (filters.partner)
+    conditions.push(
+      sql`exists (select 1 from ${storeOrderItems} join ${storeVariants} on ${storeVariants.id} = ${storeOrderItems.variantId} join ${storeProducts} on ${storeProducts.id} = ${storeVariants.productId} join ${partners} on ${partners.id} = ${storeProducts.partnerId} where ${storeOrderItems.orderId} = ${storeOrders.id} and ${partners.slug} = ${filters.partner})`,
+    );
+  if (filters.search) {
+    const pattern = `%${filters.search.replace(/[%_\\]/g, (char) => `\\${char}`)}%`;
+    const match = or(
+      ilike(storeOrders.code, pattern),
+      ilike(storeOrders.contactName, pattern),
+      ilike(storeOrders.contactEmail, pattern),
+      ilike(storeOrders.contactPhone, pattern),
+    );
+    if (match) conditions.push(match);
+  }
+  return db
+    .select()
+    .from(storeOrders)
+    .where(and(...conditions))
+    .orderBy(desc(storeOrders.createdAt))
+    .limit(limit);
 }

@@ -253,6 +253,10 @@ const STATE_TEXT = { ready: "Disponível", quote: "Preço ou saldo a confirmar p
     color: var(--copper-ink);
     font-weight: 700;
   }
+  /* Copper on the selected tint falls below 4.5:1. */
+  .volume[aria-current="true"] .volume__note {
+    color: var(--green-800);
+  }
   .buy,
   .restock,
   .alert-box {

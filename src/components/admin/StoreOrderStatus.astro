@@ -1,0 +1,20 @@
+---
+import type { OrderStatus } from "../../lib/store-orders";
+
+interface Props {
+  status: OrderStatus;
+}
+
+const LABEL: Record<OrderStatus, [string, "wait" | "ok" | "stop"]> = {
+  received: ["Recebido", "wait"],
+  reviewing: ["Em análise", "wait"],
+  awaiting_info: ["Aguardando cliente", "wait"],
+  quoted: ["Orçamento enviado", "wait"],
+  accepted: ["Interesse confirmado", "ok"],
+  cancelled: ["Cancelado", "stop"],
+  expired: ["Expirado", "stop"],
+};
+const [label, tone] = LABEL[Astro.props.status];
+---
+
+<span class={`badge badge--${tone}`}>{label}</span>

@@ -1,0 +1,315 @@
+---
+import { asc, eq, inArray } from "drizzle-orm";
+import StoreOrderStatus from "../../../../components/admin/StoreOrderStatus.astro";
+import StoreTabs from "../../../../components/admin/StoreTabs.astro";
+import { db } from "../../../../db";
+import { storeOrderEvents, storeOrderItems, storeOrders, storeVariants, users } from "../../../../db/schema";
+import Admin from "../../../../layouts/Admin.astro";
+import { flashFrom, guard, isUuid, redirectWithFlash } from "../../../../lib/admin";
+import { audit } from "../../../../lib/audit";
+import { brasiliaDate, centsToInput, formatMoney, formatShortDateTime, parseMoney } from "../../../../lib/format";
+import { changeStatus, expireQuotes, type OrderStatus, quoteValidityDays, STATUS_LABEL, TransitionRefused } from "../../../../lib/store-orders";
+
+const user = guard(Astro, "store");
+if (user instanceof Response) return user;
+if (!isUuid(Astro.params.id)) return Astro.rewrite("/404");
+const orderId = Astro.params.id;
+await expireQuotes();
+const load = () => db.query.storeOrders.findFirst({ where: eq(storeOrders.id, orderId) });
+let order = await load();
+if (!order) return Astro.rewrite("/404");
+
+let error: string | null = null;
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const intent = String(form.get("intent") ?? "");
+  const note = String(form.get("note") ?? "")
+    .trim()
+    .slice(0, 1000);
+  try {
+    let next: OrderStatus | null = null;
+    let quote: Parameters<typeof changeStatus>[2]["quote"];
+    if (intent === "review") next = "reviewing";
+    if (intent === "ask") {
+      if (note.length < 5) throw new TransitionRefused("Escreva o que o cliente precisa informar.");
+      next = "awaiting_info";
+    }
+    if (intent === "quote") {
+      const goodsCents = parseMoney(String(form.get("goods") ?? ""));
+      const shippingInput = String(form.get("shipping") ?? "").trim();
+      const shippingCents = shippingInput ? parseMoney(shippingInput) : null;
+      const until = String(form.get("validUntil") ?? "");
+      if (goodsCents === null || goodsCents <= 0) throw new TransitionRefused("Informe o valor dos produtos.");
+      if (shippingInput && shippingCents === null) throw new TransitionRefused("O frete precisa ser um valor em reais.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(until)) throw new TransitionRefused("Informe a validade do orçamento.");
+      if (note.length < 5) throw new TransitionRefused("Descreva o orçamento por escrito: prazo, forma de entrega e o que está incluído.");
+      // Valid through the whole last day in Brasília.
+      const validUntil = new Date(`${until}T23:59:59-03:00`);
+      quote = { goodsCents, shippingCents, note, validUntil, reserve: form.get("reserve") === "on" };
+      next = "quoted";
+    }
+    if (intent === "accept") {
+      if (note.length < 5) throw new TransitionRefused("Registre como o cliente confirmou o interesse.");
+      next = "accepted";
+    }
+    if (intent === "cancel") {
+      if (form.get("confirm") !== "on" || note.length < 5) throw new TransitionRefused("Confirme o cancelamento e escreva o motivo para o cliente.");
+      next = "cancelled";
+    }
+    if (!next) throw new TransitionRefused("Ação desconhecida.");
+    await changeStatus(order.id, next, { note: intent === "quote" ? null : note || null, userId: user.id, ...(quote ? { quote } : {}) });
+    await audit(
+      Astro,
+      `store_order.${next}`,
+      "store_order",
+      order.id,
+      quote ? { goodsCents: quote.goodsCents, shippingCents: quote.shippingCents, reserve: quote.reserve } : undefined,
+    );
+    return redirectWithFlash(`/admin/loja/pedidos/${order.id}`, "salvo");
+  } catch (caught) {
+    if (!(caught instanceof TransitionRefused)) throw caught;
+    error = caught.message;
+  }
+  order = (await load()) ?? order;
+  Astro.response.status = 422;
+}
+
+const [items, events] = await Promise.all([
+  db.select().from(storeOrderItems).where(eq(storeOrderItems.orderId, order.id)).orderBy(asc(storeOrderItems.productName), asc(storeOrderItems.volumeMl)),
+  db
+    .select({ event: storeOrderEvents, author: users.name })
+    .from(storeOrderEvents)
+    .leftJoin(users, eq(users.id, storeOrderEvents.userId))
+    .where(eq(storeOrderEvents.orderId, order.id))
+    .orderBy(asc(storeOrderEvents.createdAt)),
+]);
+const variants = items.length
+  ? await db
+      .select()
+      .from(storeVariants)
+      .where(
+        inArray(
+          storeVariants.id,
+          items.map((item) => item.variantId),
+        ),
+      )
+  : [];
+const variantOf = new Map(variants.map((variant) => [variant.id, variant]));
+const suggestedGoods = items.every((item) => item.unitPriceCents !== null)
+  ? items.reduce((sum, item) => sum + (item.unitPriceCents ?? 0) * item.quantity, 0)
+  : null;
+const validity = await quoteValidityDays();
+const canQuote = ["received", "reviewing", "awaiting_info", "quoted"].includes(order.status);
+const isOpen = ["received", "reviewing", "awaiting_info", "quoted", "accepted"].includes(order.status);
+const address = order.address;
+---
+
+<Admin title={`Pedido ${order.code}`} flash={error ? { kind: "error", text: error } : flashFrom(Astro.url)}>
+  <StoreTabs />
+  <p><a href="/admin/loja">← Voltar aos pedidos</a></p>
+  <section class="panel">
+    <div class="toolbar">
+      <h2>Solicitação {order.code}</h2>
+      <StoreOrderStatus status={order.status} />
+    </div>
+    <p class="muted-small">Pagamento: não iniciado. Este pedido não gera cobrança pelo site.</p>
+    <dl class="facts">
+      <div><dt>Recebido</dt><dd>{formatShortDateTime(order.createdAt)}</dd></div>
+      <div><dt>Recebimento</dt><dd>{order.fulfillment === "pickup" ? "Retirada na Esquina" : "Entrega"}</dd></div>
+      <div><dt>Subtotal conhecido</dt><dd>{formatMoney(order.knownSubtotalCents)}{order.pendingItems > 0 && ` + ${order.pendingItems} item(ns) a confirmar`}</dd></div>
+      <div>
+        <dt>Frete na solicitação</dt>
+        <dd>{order.fulfillment === "pickup" ? "sem frete" : order.shippingCents === null ? "a calcular" : `${formatMoney(order.shippingCents)} em ${order.shippingDays} dia(s) úteis`}</dd>
+      </div>
+      <div><dt>Equipe avisada</dt><dd>{order.notifiedAt ? `por e-mail em ${formatShortDateTime(order.notifiedAt)}` : `não (${order.notifyAttempts} tentativa(s)); só no painel`}</dd></div>
+      <div><dt>Maioridade</dt><dd>verificada por {order.ageProvider} em {formatShortDateTime(order.ageVerifiedAt)}</dd></div>
+      <div><dt>Termos</dt><dd>texto de {formatShortDateTime(new Date(order.termsVersion))}, aceitos em {formatShortDateTime(order.termsAcceptedAt)}</dd></div>
+      <div><dt>Novidades por e-mail</dt><dd>{order.marketingConsent ? "aceitou" : "não aceitou"}</dd></div>
+    </dl>
+  </section>
+
+  <section class="panel">
+    <h2>Cliente</h2>
+    <dl class="facts">
+      <div><dt>Nome</dt><dd>{order.contactName}</dd></div>
+      <div><dt>E-mail</dt><dd>{order.contactEmail ? <a href={`mailto:${order.contactEmail}`}>{order.contactEmail}</a> : "–"}</dd></div>
+      <div><dt>Telefone</dt><dd>{order.contactPhone ? <a href={`tel:+55${order.contactPhone}`}>{order.contactPhone}</a> : "–"}</dd></div>
+      {
+        address && (
+          <div>
+            <dt>Endereço</dt>
+            <dd>
+              {address.street}, {address.number}
+              {address.complement && ` (${address.complement})`}, {address.district}, {address.city}/{address.region}, CEP {order.postalCode}
+            </dd>
+          </div>
+        )
+      }
+    </dl>
+    {order.note && <p><strong>Observação do cliente:</strong> {order.note}</p>}
+  </section>
+
+  <section class="panel">
+    <h2>Itens</h2>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>SKU</th><th>Rótulo</th><th class="num">Qtd.</th><th class="num">Preço na solicitação</th><th class="num">Preço hoje</th><th class="num">Livre em estoque</th></tr></thead>
+        <tbody>
+          {
+            items.map((item) => {
+              const variant = variantOf.get(item.variantId);
+              const free = variant && variant.onHand !== null ? variant.onHand - variant.reserved : null;
+              return (
+                <tr>
+                  <td>{item.sku}</td>
+                  <td>{item.productName} {item.volumeMl} mL</td>
+                  <td class="num">{item.quantity}</td>
+                  <td class="num">{item.unitPriceCents === null ? "a confirmar" : formatMoney(item.unitPriceCents)}</td>
+                  <td class="num">{variant?.priceCents == null ? "sem preço" : formatMoney(variant.priceCents)}</td>
+                  <td class="num">{free === null ? "não contado" : free}</td>
+                </tr>
+              );
+            })
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {
+    order.quoteValidUntil && (
+      <section class="panel">
+        <h2>Orçamento enviado</h2>
+        <p>
+          Produtos {formatMoney(order.quoteCents ?? 0)}, frete {formatMoney(order.quoteShippingCents ?? 0)}, válido até {formatShortDateTime(order.quoteValidUntil)}.
+        </p>
+        {order.quoteNote && <p>{order.quoteNote}</p>}
+      </section>
+    )
+  }
+
+  {
+    canQuote && (
+      <section class="panel">
+        <h2>{order.status === "quoted" ? "Revisar orçamento" : "Responder com orçamento"}</h2>
+        <p class="muted-small">O cliente vê o orçamento e a mensagem no acompanhamento do pedido. Nada é cobrado.</p>
+        <form method="post" class="form-grid form-grid--2">
+          <input type="hidden" name="intent" value="quote" />
+          <div class="field">
+            <label for="goods">Produtos (R$)</label>
+            <input id="goods" name="goods" required inputmode="decimal" value={centsToInput(order.quoteCents ?? suggestedGoods)} placeholder="0,00" />
+          </div>
+          <div class="field">
+            <label for="shipping">Frete (R$){order.fulfillment === "pickup" && <span class="field-hint"> (retirada: deixe vazio)</span>}</label>
+            <input
+              id="shipping"
+              name="shipping"
+              inputmode="decimal"
+              required={order.fulfillment === "delivery"}
+              disabled={order.fulfillment === "pickup"}
+              value={centsToInput(order.quoteShippingCents ?? order.shippingCents)}
+              placeholder="0,00"
+            />
+          </div>
+          <div class="field">
+            <label for="validUntil">Válido até</label>
+            <input id="validUntil" name="validUntil" type="date" required min={brasiliaDate()} value={brasiliaDate(validity)} />
+          </div>
+          <label class="check"><input type="checkbox" name="reserve" /><span>Reservar as garrafas contadas até o fim da validade</span></label>
+          <div class="field form-grid__wide">
+            <label for="quote-note">Mensagem ao cliente</label>
+            <textarea id="quote-note" name="note" rows="4" required minlength="5" maxlength="1000" placeholder="Prazo, forma de entrega e o que está incluído.">{order.quoteNote ?? ""}</textarea>
+          </div>
+          <div class="form-actions"><button class="button button--small" type="submit">Enviar orçamento</button></div>
+        </form>
+      </section>
+    )
+  }
+
+  {
+    isOpen && (
+      <section class="panel">
+        <h2>Outras ações</h2>
+        <div class="actions">
+          {order.status === "received" && (
+            <form method="post">
+              <input type="hidden" name="intent" value="review" />
+              <button class="button button--ghost button--small" type="submit">Marcar como em análise</button>
+            </form>
+          )}
+          {["received", "reviewing"].includes(order.status) && (
+            <form method="post" class="form-grid">
+              <input type="hidden" name="intent" value="ask" />
+              <div class="field">
+                <label for="ask-note">Pedir informação ao cliente</label>
+                <textarea id="ask-note" name="note" rows="2" required minlength="5" maxlength="1000" />
+              </div>
+              <div class="form-actions"><button class="button button--ghost button--small" type="submit">Aguardar cliente</button></div>
+            </form>
+          )}
+          {order.status === "quoted" && (
+            <form method="post" class="form-grid">
+              <input type="hidden" name="intent" value="accept" />
+              <div class="field">
+                <label for="accept-note">Cliente confirmou por outro canal</label>
+                <input id="accept-note" name="note" required minlength="5" maxlength="300" placeholder="Ex.: confirmou por telefone com Ana" />
+              </div>
+              <div class="form-actions"><button class="button button--ghost button--small" type="submit">Registrar interesse confirmado</button></div>
+            </form>
+          )}
+          <form method="post" class="form-grid">
+            <input type="hidden" name="intent" value="cancel" />
+            <div class="field">
+              <label for="cancel-note">Motivo do cancelamento (o cliente vê)</label>
+              <input id="cancel-note" name="note" required minlength="5" maxlength="300" />
+            </div>
+            <label class="check"><input type="checkbox" name="confirm" required /><span>Cancelar e liberar as reservas deste pedido</span></label>
+            <div class="form-actions"><button class="button button--danger button--small" type="submit">Cancelar pedido</button></div>
+          </form>
+        </div>
+      </section>
+    )
+  }
+
+  <section class="panel">
+    <h2>Histórico</h2>
+    <ol class="events">
+      {
+        events.map(({ event, author }) => (
+          <li>
+            {formatShortDateTime(event.createdAt)}: <strong>{STATUS_LABEL[event.status]}</strong>
+            {author ? ` por ${author}` : event.userId === null && event.status !== "received" ? " (cliente ou automático)" : ""}
+            {event.note && <p>{event.note}</p>}
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+</Admin>
+
+<style>
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 0.75rem 1.5rem;
+  }
+  .facts dt {
+    font-size: var(--step--1);
+    color: var(--wood);
+  }
+  .facts dd {
+    font-weight: 600;
+  }
+  .actions {
+    display: grid;
+    gap: var(--space-m);
+  }
+  .events {
+    display: grid;
+    gap: 0.5rem;
+    font-size: var(--step--1);
+  }
+  .form-grid__wide {
+    grid-column: 1 / -1;
+  }
+</style>

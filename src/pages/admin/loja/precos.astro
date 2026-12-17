@@ -1,0 +1,71 @@
+---
+import StoreTabs from "../../../components/admin/StoreTabs.astro";
+import Admin from "../../../layouts/Admin.astro";
+import { flashFrom, guard, isUuid, redirectWithFlash } from "../../../lib/admin";
+import { audit } from "../../../lib/audit";
+import { formatMoney } from "../../../lib/format";
+import { approvePartnerPrices, pendingPartnerPrices, StockRefused } from "../../../lib/store-stock";
+
+const user = guard(Astro, "prices");
+if (user instanceof Response) return user;
+
+let problem: string | null = null;
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  // Each checkbox carries the SKU and the reference price shown in the preview.
+  const seen = new Map<string, number>();
+  for (const entry of form.getAll("approve")) {
+    const [variantId, cents] = String(entry).split(":");
+    if (isUuid(variantId) && /^\d{1,9}$/.test(cents ?? "")) seen.set(variantId, Number(cents));
+  }
+  try {
+    if (form.get("confirm") !== "on") throw new StockRefused("Confirme que conferiu os preços.");
+    const applied = await approvePartnerPrices(seen);
+    await audit(Astro, "store_price.approve_batch", "store_variant", null, {
+      changes: applied.map((change) => ({ sku: change.sku, fromCents: change.currentCents, toCents: change.partnerCents })),
+    });
+    return redirectWithFlash("/admin/loja/precos", "salvo");
+  } catch (caught) {
+    if (!(caught instanceof StockRefused)) throw caught;
+    problem = caught.message;
+    Astro.response.status = 422;
+  }
+}
+const pending = await pendingPartnerPrices();
+---
+
+<Admin title="Aprovar preços" flash={problem ? { kind: "error", text: problem } : flashFrom(Astro.url)}>
+  <StoreTabs />
+  <p class="muted-small">
+    SKUs cujo preço da loja difere da referência do parceiro. Marcar um item copia a referência exata para o preço da loja; nada muda sem esta confirmação.
+    Para outro valor, edite o SKU em Produtos e estoque.
+  </p>
+  {
+    pending.length === 0 ? (
+      <p class="notice">Todos os preços da loja coincidem com a referência do parceiro, ou ela não foi informada.</p>
+    ) : (
+      <form method="post" class="panel form-grid">
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Aprovar</th><th>SKU</th><th>Rótulo</th><th class="num">Preço atual da loja</th><th class="num">Novo preço (referência)</th></tr></thead>
+            <tbody>
+              {pending.map((change) => (
+                <tr>
+                  <td>
+                    <input type="checkbox" name="approve" value={`${change.variantId}:${change.partnerCents}`} aria-label={`Aprovar ${change.sku}`} />
+                  </td>
+                  <td>{change.sku}</td>
+                  <td>{change.name} {change.volumeMl} mL</td>
+                  <td class="num">{change.currentCents === null ? "sem preço" : formatMoney(change.currentCents)}</td>
+                  <td class="num">{formatMoney(change.partnerCents)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <label class="check"><input type="checkbox" name="confirm" required /><span>Conferi os valores marcados e autorizo a venda por esses preços.</span></label>
+        <div class="form-actions"><button class="button button--small" type="submit">Aprovar preços marcados</button></div>
+      </form>
+    )
+  }
+</Admin>

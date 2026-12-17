@@ -210,23 +210,3 @@ const [site, home, club, courses, payments, library] = await Promise.all([
   }
 </Admin>
 
-<style>
-  .tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-  .tabs a {
-    padding: 0.45rem 0.9rem;
-    border-radius: 999px;
-    border: 1px solid var(--cream-200);
-    text-decoration: none;
-    font-weight: 600;
-    font-size: var(--step--1);
-  }
-  .tabs a[aria-current="page"] {
-    background: var(--green-800);
-    border-color: var(--green-800);
-    color: var(--warm-white);
-  }
-</style>

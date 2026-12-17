@@ -36,6 +36,8 @@ export default defineConfig({
         ASAAS_WEBHOOK_TOKEN: E2E_WEBHOOK_TOKEN,
         CRON_SECRET: "e2e-cron-secret",
         SITE_URL: `http://127.0.0.1:${E2E_PORT}`,
+        AGE_VERIFICATION_PROVIDER: "simulator",
+        STORE_ORDERS_EMAIL: "loja@example.com",
       },
     },
   ],

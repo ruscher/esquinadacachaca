@@ -1,0 +1,16 @@
+---
+import { can } from "../../lib/auth";
+
+const user = Astro.locals.session?.user;
+const path = Astro.url.pathname;
+const TABS = [
+  { href: "/admin/loja", label: "Pedidos", current: path === "/admin/loja" || path.startsWith("/admin/loja/pedidos") },
+  { href: "/admin/loja/produtos", label: "Produtos e estoque", current: path.startsWith("/admin/loja/produtos") },
+  ...(user && can(user.role, "prices") ? [{ href: "/admin/loja/precos", label: "Aprovar preços", current: path === "/admin/loja/precos" }] : []),
+  { href: "/admin/loja/frete", label: "Frete e retirada", current: path === "/admin/loja/frete" },
+];
+---
+
+<nav class="tabs" aria-label="Loja">
+  {TABS.map((tab) => <a href={tab.href} aria-current={tab.current ? "page" : undefined}>{tab.label}</a>)}
+</nav>

@@ -7,12 +7,12 @@ import { hashPassword, randomToken, sha256, unseal, verifyPassword, verifyTotp }
 import { allowHit, clearHits } from "./rate-limit";
 
 export type Role = (typeof users.$inferSelect)["role"];
-export type Permission = "content" | "activities" | "messages" | "orders" | "finance" | "refunds" | "users" | "audit";
+export type Permission = "content" | "activities" | "messages" | "orders" | "finance" | "refunds" | "users" | "audit" | "store" | "prices";
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-  admin: ["content", "activities", "messages", "orders", "finance", "refunds", "users", "audit"],
+  admin: ["content", "activities", "messages", "orders", "finance", "refunds", "users", "audit", "store", "prices"],
   editor: ["content", "activities", "messages"],
-  operacional: ["activities", "orders", "messages"],
+  operacional: ["activities", "orders", "messages", "store"],
   financeiro: ["orders", "finance", "refunds"],
 };
 

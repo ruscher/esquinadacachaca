@@ -1,39 +1,21 @@
 import { expect, type Page, test } from "@playwright/test";
 import postgres from "postgres";
-import { E2E_SESSION_SECRET } from "../../playwright.config";
-import { hashPassword, newTotpSecret, seal, totpCode } from "../../src/lib/crypto";
+import { hashPassword } from "../../src/lib/crypto";
+import { createAdmin, signIn as signInAs, type TestAdmin } from "../support/admin-session";
 import { E2E_DATABASE_URL } from "../support/databases";
 
 const sql = postgres(E2E_DATABASE_URL, { max: 1 });
-const EMAIL = `admin-${Date.now()}@example.com`;
 const PASSWORD = "senha-de-teste-bem-longa";
-const SECRET = newTotpSecret();
+let admin: TestAdmin;
 
 test.beforeAll(async () => {
-  await sql`insert into users (email, name, role, password_hash, totp_secret, totp_enabled_at)
-    values (${EMAIL}, 'Admin E2E', 'admin', ${await hashPassword(PASSWORD)}, ${seal(SECRET, E2E_SESSION_SECRET)}, now())`;
+  admin = await createAdmin(sql);
 });
 test.afterAll(async () => {
   await sql.end();
 });
 
-async function signIn(page: Page) {
-  await page.goto("/admin/entrar");
-  await page.getByLabel("E-mail").fill(EMAIL);
-  await page.getByLabel("Senha").fill(PASSWORD);
-  await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page).toHaveURL(/verificacao/);
-  // A code is accepted once per 30 s step; wait for a fresh step if a previous test used this one.
-  const used = await sql<{ step: number | null }[]>`select totp_last_step as step from users where email = ${EMAIL}`;
-  let step = Math.floor(Date.now() / 30_000);
-  if (used[0]?.step !== null && used[0]?.step !== undefined && used[0].step >= step) {
-    await page.waitForTimeout((used[0].step + 1) * 30_000 - Date.now() + 500);
-    step = used[0].step + 1;
-  }
-  await page.getByLabel("Código").fill(totpCode(SECRET, step));
-  await page.getByRole("button", { name: "Verificar" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
-}
+const signIn = (page: Page) => signInAs(page, sql, admin);
 
 // Each sign-in may wait up to 30 s for a fresh TOTP step (codes are single-use).
 test.describe.configure({ mode: "serial", timeout: 90_000 });
@@ -48,6 +30,11 @@ test("every panel screen loads for an administrator", async ({ page }) => {
     "/admin/clientes",
     "/admin/clientes?q=teste",
     "/admin/financeiro",
+    "/admin/loja",
+    "/admin/loja?situacao=open&sku=REM-AMB-750",
+    "/admin/loja/produtos",
+    "/admin/loja/precos",
+    "/admin/loja/frete",
     "/admin/atividades",
     "/admin/atividades/nova",
     "/admin/mensagens",

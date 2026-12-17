@@ -1,0 +1,184 @@
+---
+import { asc, eq } from "drizzle-orm";
+import { z } from "zod";
+import Field from "../../../components/admin/Field.astro";
+import StoreTabs from "../../../components/admin/StoreTabs.astro";
+import { db } from "../../../db";
+import { shippingRates } from "../../../db/schema";
+import Admin from "../../../layouts/Admin.astro";
+import { flashFrom, guard, isUuid, redirectWithFlash } from "../../../lib/admin";
+import { audit } from "../../../lib/audit";
+import { centsToInput, formatMoney, parseMoney } from "../../../lib/format";
+import { parseForm } from "../../../lib/forms";
+import { getSetting, saveSetting } from "../../../lib/settings";
+import { normalizePostalCode } from "../../../lib/store-orders";
+
+const user = guard(Astro, "store");
+if (user instanceof Response) return user;
+
+const postal = z.string().transform((value, context) => {
+  const normalized = normalizePostalCode(value);
+  if (!normalized) context.addIssue({ code: "custom", message: "CEP com 8 dígitos." });
+  return normalized ?? "";
+});
+const rateSchema = z
+  .object({
+    label: z.string().trim().min(2).max(80),
+    postalFrom: postal,
+    postalTo: postal,
+    maxWeightG: z.coerce.number().int().min(1).max(100_000),
+    price: z.string().transform((value, context) => {
+      const cents = parseMoney(value);
+      if (cents === null) context.addIssue({ code: "custom", message: "Valor em reais." });
+      return cents ?? 0;
+    }),
+    businessDays: z.coerce.number().int().min(1).max(60),
+    blocked: z.literal("on").optional(),
+    active: z.literal("on").optional(),
+  })
+  .refine((rate) => rate.postalFrom <= rate.postalTo, { path: ["postalTo"], message: "O CEP final precisa ser maior ou igual ao inicial." });
+const storeFormSchema = z.object({
+  originPostalCode: postal,
+  pickupEnabled: z.literal("on").optional(),
+  pickupInstructions: z.string().trim().min(10).max(600),
+  quoteValidityDays: z.coerce.number().int().min(1).max(30),
+});
+
+let problem: string | null = null;
+let settingsErrors: Record<string, string> = {};
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const intent = String(form.get("intent") ?? "");
+  const rateId = String(form.get("rateId") ?? "");
+  if (intent === "settings") {
+    const result = parseForm(form, storeFormSchema);
+    if (result.ok) {
+      await saveSetting("store", { ...result.data, pickupEnabled: Boolean(result.data.pickupEnabled) });
+      await audit(Astro, "settings.update", "settings", "store");
+      return redirectWithFlash("/admin/loja/frete", "salvo");
+    }
+    settingsErrors = result.errors;
+  } else if (intent === "rate") {
+    const result = parseForm(form, rateSchema);
+    if (result.ok) {
+      const { price, blocked, active, ...rest } = result.data;
+      const row = { ...rest, priceCents: price, blocked: Boolean(blocked), active: Boolean(active) };
+      if (isUuid(rateId)) {
+        await db.update(shippingRates).set(row).where(eq(shippingRates.id, rateId));
+        await audit(Astro, "shipping_rate.update", "shipping_rate", rateId);
+        return redirectWithFlash("/admin/loja/frete", "salvo");
+      }
+      const [created] = await db.insert(shippingRates).values(row).returning({ id: shippingRates.id });
+      await audit(Astro, "shipping_rate.create", "shipping_rate", created?.id ?? null);
+      return redirectWithFlash("/admin/loja/frete", "criado");
+    }
+    problem = `Corrija a faixa: ${Object.values(result.errors).join("; ")}`;
+  } else if (intent === "delete" && isUuid(rateId) && form.get("confirm") === "on") {
+    await db.delete(shippingRates).where(eq(shippingRates.id, rateId));
+    await audit(Astro, "shipping_rate.delete", "shipping_rate", rateId);
+    return redirectWithFlash("/admin/loja/frete", "removido");
+  }
+  Astro.response.status = 422;
+}
+
+const [store, rates] = await Promise.all([
+  getSetting("store"),
+  db.select().from(shippingRates).orderBy(asc(shippingRates.postalFrom), asc(shippingRates.maxWeightG)),
+]);
+const cep = (value: string) => value.replace(/(\d{5})(\d{3})/, "$1-$2");
+const blank = { id: "", label: "", postalFrom: "", postalTo: "", maxWeightG: "", priceCents: null, businessDays: "", blocked: false, active: true };
+---
+
+<Admin title="Frete e retirada" flash={problem ? { kind: "error", text: problem } : flashFrom(Astro.url)}>
+  <StoreTabs />
+  <form method="post" class="form-grid panel">
+    <input type="hidden" name="intent" value="settings" />
+    <h2>Retirada e orçamentos</h2>
+    <div class="form-grid form-grid--2">
+      <Field label="CEP de origem dos envios" name="originPostalCode" value={store.originPostalCode} error={settingsErrors.originPostalCode} required />
+      <Field label="Validade padrão do orçamento (dias)" name="quoteValidityDays" type="number" value={store.quoteValidityDays} error={settingsErrors.quoteValidityDays} required />
+    </div>
+    <Field label="Oferecer retirada na Esquina" name="pickupEnabled" type="checkbox" value={store.pickupEnabled} />
+    <Field label="Instruções de retirada" name="pickupInstructions" type="textarea" rows={3} value={store.pickupInstructions} error={settingsErrors.pickupInstructions} required maxlength={600} />
+    <div class="form-actions"><button class="button button--small" type="submit">Salvar</button></div>
+  </form>
+
+  <section class="panel">
+    <h2>Tabela de entrega</h2>
+    <p class="muted-small">
+      A loja cobra a faixa mais barata que cobre o CEP e o peso embalado. Sem faixa ou sem peso conhecido, o pedido chega como "frete a calcular" e a equipe orça
+      à mão. Uma faixa bloqueada recusa entrega naquele trecho de CEP, mesmo que outra faixa o cubra.
+    </p>
+    {
+      [...rates, blank].map((rate) => (
+        <form method="post" class="rate">
+          <input type="hidden" name="intent" value="rate" />
+          <input type="hidden" name="rateId" value={rate.id} />
+          <div class="field">
+            <label for={`label-${rate.id}`}>{rate.id ? "Nome" : "Nova faixa"}</label>
+            <input id={`label-${rate.id}`} name="label" value={rate.label} required maxlength="80" placeholder="Brasília, até 2 garrafas" />
+          </div>
+          <div class="field">
+            <label for={`from-${rate.id}`}>CEP inicial</label>
+            <input id={`from-${rate.id}`} name="postalFrom" value={rate.postalFrom ? cep(rate.postalFrom) : ""} required inputmode="numeric" />
+          </div>
+          <div class="field">
+            <label for={`to-${rate.id}`}>CEP final</label>
+            <input id={`to-${rate.id}`} name="postalTo" value={rate.postalTo ? cep(rate.postalTo) : ""} required inputmode="numeric" />
+          </div>
+          <div class="field">
+            <label for={`weight-${rate.id}`}>Peso máx. (g)</label>
+            <input id={`weight-${rate.id}`} name="maxWeightG" type="number" min="1" value={rate.maxWeightG} required />
+          </div>
+          <div class="field">
+            <label for={`price-${rate.id}`}>Preço (R$)</label>
+            <input id={`price-${rate.id}`} name="price" inputmode="decimal" value={centsToInput(rate.priceCents)} required />
+          </div>
+          <div class="field">
+            <label for={`days-${rate.id}`}>Dias úteis</label>
+            <input id={`days-${rate.id}`} name="businessDays" type="number" min="1" value={rate.businessDays} required />
+          </div>
+          <label class="check"><input type="checkbox" name="active" checked={rate.active} /><span>Ativa</span></label>
+          <label class="check"><input type="checkbox" name="blocked" checked={rate.blocked} /><span>Bloquear entrega</span></label>
+          <div class="form-actions">
+            <button class="button button--ghost button--small" type="submit">{rate.id ? "Salvar" : "Adicionar"}</button>
+          </div>
+        </form>
+      ))
+    }
+    {
+      rates.length > 0 && (
+        <details>
+          <summary>Excluir uma faixa</summary>
+          {rates.map((rate) => (
+            <form method="post" class="form-actions">
+              <input type="hidden" name="intent" value="delete" />
+              <input type="hidden" name="rateId" value={rate.id} />
+              <label class="check">
+                <input type="checkbox" name="confirm" required />
+                <span>
+                  {rate.label}: {cep(rate.postalFrom)} a {cep(rate.postalTo)}, até {rate.maxWeightG} g, {formatMoney(rate.priceCents)}
+                </span>
+              </label>
+              <button class="button button--danger button--small" type="submit">Excluir</button>
+            </form>
+          ))}
+        </details>
+      )
+    }
+  </section>
+</Admin>
+
+<style>
+  .rate {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    gap: var(--space-xs) var(--space-s);
+    align-items: end;
+    padding-block: var(--space-s);
+    border-bottom: 1px solid var(--cream-200);
+  }
+  .rate .field:first-of-type {
+    grid-column: span 2;
+  }
+</style>

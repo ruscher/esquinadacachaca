@@ -1,0 +1,261 @@
+import type { AstroCookies } from "astro";
+import { eq, inArray, sql } from "drizzle-orm";
+import { afterAll, describe, expect, test } from "vitest";
+import { db } from "../../src/db";
+import { ageVerifications, partners, stockMovements, storeOrders, storeProducts, storeVariants } from "../../src/db/schema";
+import { AgeCheckRefused, finishAgeCheck, passedAgeCheck, simulator, simulatorCredential, startAgeCheck } from "../../src/lib/age-gate";
+import { sha256 } from "../../src/lib/crypto";
+import { buildReview, changeStatus, expireQuotes, orderForVisitor, type RequestInput, submitRequest, TransitionRefused } from "../../src/lib/store-orders";
+
+const AGE = { provider: "simulator", verifiedAt: new Date() };
+const ORIGIN = new URL("http://localhost:4321");
+const created = { products: [] as string[], variants: [] as string[], orders: [] as string[] };
+
+afterAll(async () => {
+  // The catalog suite counts the seeded rows, so this suite leaves none of its own.
+  if (created.orders.length) {
+    await db.delete(stockMovements).where(inArray(stockMovements.orderId, created.orders));
+    await db.delete(storeOrders).where(inArray(storeOrders.id, created.orders));
+  }
+  if (created.variants.length) {
+    await db.delete(stockMovements).where(inArray(stockMovements.variantId, created.variants));
+    await db.delete(storeVariants).where(inArray(storeVariants.id, created.variants));
+  }
+  if (created.products.length) await db.delete(storeProducts).where(inArray(storeProducts.id, created.products));
+});
+
+/** A bottle of its own per test, so tests never share stock. */
+async function bottle(values: { priceCents: number | null; onHand: number | null }) {
+  const [partner] = await db.select({ id: partners.id }).from(partners).where(eq(partners.slug, "cachaca-remedin"));
+  if (!partner) throw new Error("the seed must link the Remedin partner");
+  const key = crypto.randomUUID().slice(0, 8);
+  const [product] = await db
+    .insert(storeProducts)
+    .values({
+      partnerId: partner.id,
+      externalId: `teste-${key}`,
+      slug: `teste-${key}`,
+      name: `Teste ${key}`,
+      line: "Teste",
+      description: "Garrafa criada pelo teste.",
+    })
+    .returning({ id: storeProducts.id });
+  if (!product) throw new Error("product insert failed");
+  const [variant] = await db
+    .insert(storeVariants)
+    .values({ productId: product.id, sku: `TST-${key}`.toUpperCase(), volumeMl: 700, ...values })
+    .returning();
+  if (!variant) throw new Error("variant insert failed");
+  created.products.push(product.id);
+  created.variants.push(variant.id);
+  return variant;
+}
+
+function input(fingerprint: string, overrides: Partial<RequestInput> = {}): RequestInput {
+  return {
+    attempt: crypto.randomUUID(),
+    fingerprint,
+    fulfillment: "pickup",
+    name: "Pessoa de Teste",
+    email: "",
+    phone: "61999990000",
+    postalCode: "",
+    street: "",
+    number: "",
+    complement: "",
+    district: "",
+    city: "",
+    region: "",
+    note: "",
+    terms: "on",
+    adult: "on",
+    ...overrides,
+  };
+}
+
+async function submitted(items: { variantId: string; quantity: number }[]) {
+  const review = await buildReview(items, "pickup", null);
+  const result = await submitRequest(input(review.fingerprint), items, AGE);
+  if (result.kind !== "created") throw new Error(`expected a new order, got ${result.kind}`);
+  created.orders.push(result.orderId);
+  return result;
+}
+
+const quote = (reserve: boolean) => ({
+  goodsCents: 5000,
+  shippingCents: null,
+  note: "Orçamento do teste.",
+  validUntil: new Date(Date.now() + 86_400_000),
+  reserve,
+});
+const variantRow = async (id: string) => db.query.storeVariants.findFirst({ where: eq(storeVariants.id, id) });
+
+describe("store requests", () => {
+  test("an unpriced item leaves a known subtotal and no total, and no charge", async () => {
+    const priced = await bottle({ priceCents: 2000, onHand: 5 });
+    const unpriced = await bottle({ priceCents: null, onHand: null });
+    const items = [
+      { variantId: priced.id, quantity: 2 },
+      { variantId: unpriced.id, quantity: 1 },
+    ];
+    const { orderId } = await submitted(items);
+    const order = await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, orderId) });
+    expect(order).toMatchObject({ knownSubtotalCents: 4000, pendingItems: 1, totalCents: null, shippingCents: 0, paymentStatus: "not_started" });
+  });
+
+  test("the same attempt sent twice, even at once, makes one order", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 3 });
+    const items = [{ variantId: variant.id, quantity: 1 }];
+    const review = await buildReview(items, "pickup", null);
+    const same = input(review.fingerprint);
+    const results = await Promise.all([1, 2, 3].map(() => submitRequest(same, items, AGE)));
+    const codes = new Set(results.map((result) => ("code" in result ? result.code : null)));
+    expect(codes.size).toBe(1);
+    expect(results.filter((result) => result.kind === "created")).toHaveLength(1);
+    const rows = await db
+      .select()
+      .from(storeOrders)
+      .where(eq(storeOrders.attemptKey, sha256(same.attempt)));
+    expect(rows).toHaveLength(1);
+    created.orders.push(...rows.map((row) => row.id));
+  });
+
+  test("a price change during review, or a forged review, asks for a new review", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 3 });
+    const items = [{ variantId: variant.id, quantity: 1 }];
+    const review = await buildReview(items, "pickup", null);
+    await db.update(storeVariants).set({ priceCents: 1700 }).where(eq(storeVariants.id, variant.id));
+    expect((await submitRequest(input(review.fingerprint), items, AGE)).kind).toBe("changed");
+    expect((await submitRequest(input("0".repeat(64)), items, AGE)).kind).toBe("changed");
+  });
+
+  test("an item taken off sale cannot be sent", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 3 });
+    await db.update(storeVariants).set({ sellable: false }).where(eq(storeVariants.id, variant.id));
+    const items = [{ variantId: variant.id, quantity: 1 }];
+    const review = await buildReview(items, "pickup", null);
+    expect(review.summary.orderable).toBe(false);
+    expect((await submitRequest(input(review.fingerprint), items, AGE)).kind).toBe("blocked");
+  });
+
+  test("only the private token opens an order", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 3 });
+    const { code, token } = await submitted([{ variantId: variant.id, quantity: 1 }]);
+    expect(await orderForVisitor(code, token)).not.toBeNull();
+    expect(await orderForVisitor(code, `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`)).toBeNull();
+    expect(await orderForVisitor(code, "")).toBeNull();
+  });
+});
+
+describe("reservations", () => {
+  test("two quotes for the last bottle reserve it once", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 1 });
+    const first = await submitted([{ variantId: variant.id, quantity: 1 }]);
+    const second = await submitted([{ variantId: variant.id, quantity: 1 }]);
+    const results = await Promise.allSettled([first, second].map((order) => changeStatus(order.orderId, "quoted", { quote: quote(true) })));
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    const refused = results.find((result) => result.status === "rejected");
+    expect(refused?.status === "rejected" && refused.reason).toBeInstanceOf(TransitionRefused);
+    expect(await variantRow(variant.id)).toMatchObject({ onHand: 1, reserved: 1 });
+  });
+
+  test("cancelling gives the reservation back once", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 4 });
+    const { orderId } = await submitted([{ variantId: variant.id, quantity: 3 }]);
+    await changeStatus(orderId, "quoted", { quote: quote(true) });
+    expect((await variantRow(variant.id))?.reserved).toBe(3);
+    await Promise.allSettled([changeStatus(orderId, "cancelled", {}), changeStatus(orderId, "cancelled", {})]);
+    await expect(changeStatus(orderId, "expired", {})).rejects.toBeInstanceOf(TransitionRefused);
+    expect(await variantRow(variant.id)).toMatchObject({ onHand: 4, reserved: 0 });
+    const [ledger] = await db
+      .select({ held: sql<number>`sum(${stockMovements.reservedDelta})::int` })
+      .from(stockMovements)
+      .where(eq(stockMovements.orderId, orderId));
+    expect(ledger?.held).toBe(0);
+  });
+
+  test("an overdue quote expires, frees its bottles and can no longer be accepted", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 2 });
+    const { orderId } = await submitted([{ variantId: variant.id, quantity: 2 }]);
+    await changeStatus(orderId, "quoted", { quote: quote(true) });
+    await db
+      .update(storeOrders)
+      .set({ quoteValidUntil: new Date(Date.now() - 1000) })
+      .where(eq(storeOrders.id, orderId));
+    await expireQuotes();
+    await expect(changeStatus(orderId, "accepted", {})).rejects.toBeInstanceOf(TransitionRefused);
+    expect((await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, orderId) }))?.status).toBe("expired");
+    expect((await variantRow(variant.id))?.reserved).toBe(0);
+  });
+});
+
+/** A cookie jar with the three calls the age check makes; Astro does not export its own. */
+function cookieJar(): AstroCookies {
+  const values = new Map<string, string>();
+  return {
+    get: (name: string) => (values.has(name) ? { value: values.get(name) } : undefined),
+    set: (name: string, value: string) => values.set(name, value),
+    delete: (name: string) => values.delete(name),
+  } as unknown as AstroCookies;
+}
+
+/** Starts a check and returns the jar and the state the provider must echo. */
+function started() {
+  const cookies = cookieJar();
+  const state = new URL(startAgeCheck(cookies, simulator, ORIGIN, "/loja/carrinho")).searchParams.get("state") ?? "";
+  return { cookies, state };
+}
+
+const credential = (value: string) => new URLSearchParams({ credential: value });
+
+describe("age check", () => {
+  test("an adult credential opens the store and returns to the page asked", async () => {
+    const { cookies, state } = started();
+    expect(await finishAgeCheck(cookies, simulator, ORIGIN, credential(simulatorCredential(state, ORIGIN.origin, true)))).toBe("/loja/carrinho");
+    expect(await passedAgeCheck(cookies)).toMatchObject({ provider: "simulator" });
+  });
+
+  test("a minor is told apart and gets no access", async () => {
+    const { cookies, state } = started();
+    expect(await finishAgeCheck(cookies, simulator, ORIGIN, credential(simulatorCredential(state, ORIGIN.origin, false)))).toBe("minor");
+    expect(await passedAgeCheck(cookies)).toBeNull();
+  });
+
+  test("missing, forged, foreign, expired and reused credentials are refused", async () => {
+    const forged = (state: string) => {
+      const [payload] = simulatorCredential(state, ORIGIN.origin, true).split(".");
+      return `${payload}.${"A".repeat(43)}`;
+    };
+    const cases: [string, (state: string) => string][] = [
+      ["missing", () => ""],
+      ["forged", forged],
+      ["other site", (state) => simulatorCredential(state, "https://outro.example", true)],
+      ["other state", () => simulatorCredential("x".repeat(32), ORIGIN.origin, true)],
+      ["expired", (state) => simulatorCredential(state, ORIGIN.origin, true, -10)],
+    ];
+    for (const [name, make] of cases) {
+      const { cookies, state } = started();
+      await expect(finishAgeCheck(cookies, simulator, ORIGIN, credential(make(state))), name).rejects.toBeInstanceOf(AgeCheckRefused);
+      expect(await passedAgeCheck(cookies), name).toBeNull();
+    }
+
+    const { cookies, state } = started();
+    const once = credential(simulatorCredential(state, ORIGIN.origin, true));
+    await finishAgeCheck(cookies, simulator, ORIGIN, once);
+    const replay = cookieJar();
+    replay.set("loja_idade_estado", JSON.stringify({ state, returnTo: "/loja" }));
+    await expect(finishAgeCheck(replay, simulator, ORIGIN, once)).rejects.toBeInstanceOf(AgeCheckRefused);
+    expect(await passedAgeCheck(replay)).toBeNull();
+  });
+
+  test("an expired check no longer opens the store", async () => {
+    const { cookies, state } = started();
+    await finishAgeCheck(cookies, simulator, ORIGIN, credential(simulatorCredential(state, ORIGIN.origin, true)));
+    const token = cookies.get("loja_idade")?.value ?? "";
+    await db
+      .update(ageVerifications)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(ageVerifications.id, sha256(token)));
+    expect(await passedAgeCheck(cookies)).toBeNull();
+  });
+});
