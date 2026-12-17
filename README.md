@@ -16,6 +16,8 @@ pnpm admin:create voce@exemplo.com "Seu Nome"
 pnpm dev                             # http://localhost:4321 (ou a próxima porta livre)
 ```
 
+`drizzle-kit`, o seed e `db:photo-refresh` usam a `DATABASE_URL` do ambiente e, na falta dela, a do `.env` (a última, se houver mais de uma). Com a URL de produção no `.env`, esses comandos alteram produção: para trabalhar localmente, exporte a URL local antes (`export DATABASE_URL=postgres://esquina:esquina-dev@127.0.0.1:54339/esquina`).
+
 Sem `ASAAS_API_KEY`, as páginas oferecem inscrição pelo WhatsApp; sem `SMTP_HOST`, nenhum e-mail é enviado; sem `BLOB_READ_WRITE_TOKEN`, uploads vão para `.data/uploads` (só em desenvolvimento).
 
 ### Prévia de produção em Docker
@@ -35,16 +37,17 @@ Atrás de um proxy reverso com HTTPS (por exemplo Caddy com `reverse_proxy 127.0
 
 ## Comandos
 
-| Comando                                | Uso                                                            |
-| -------------------------------------- | -------------------------------------------------------------- |
-| `pnpm dev` / `pnpm build`              | Desenvolvimento / build da Vercel                              |
-| `pnpm serve:build [porta]`             | Serve o build localmente como na Vercel                        |
-| `pnpm check` / `pnpm lint`             | TypeScript / Biome                                             |
-| `pnpm test`                            | Unidade e integração (recria o banco `esquina_test`)           |
-| `pnpm test:e2e`                        | Build + Playwright (recria `esquina_e2e`, gateway Asaas falso) |
-| `pnpm db:generate` / `pnpm db:migrate` | Migrações (Drizzle)                                            |
-| `pnpm photos`                          | Trata e exporta as fotos de `scripts/photos.json`              |
-| `pnpm brand`                           | Extrai logos e ícones dos PDFs da marca                        |
+| Comando                                | Uso                                                                                                                |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `pnpm dev` / `pnpm build`              | Desenvolvimento / build da Vercel                                                                                  |
+| `pnpm serve:build [porta]`             | Serve o build localmente como na Vercel                                                                            |
+| `pnpm check` / `pnpm lint`             | TypeScript / Biome                                                                                                 |
+| `pnpm test`                            | Unidade e integração (recria o banco `esquina_test`)                                                               |
+| `pnpm test:e2e`                        | Build + Playwright (recria `esquina_e2e`, gateway Asaas falso)                                                     |
+| `pnpm db:generate` / `pnpm db:migrate` | Migrações (Drizzle)                                                                                                |
+| `pnpm db:photo-refresh`                | Aplica uma vez a troca de fotos da 1.1.0 em bancos antigos; `--preview` mostra, `--revert` desfaz                  |
+| `pnpm photos`                          | Trata e exporta as fotos de `scripts/photos.json` (originais em `../docs/Fotos` e `../Fotos`, fora do repositório) |
+| `pnpm brand`                           | Extrai logos e ícones dos PDFs da marca                                                                            |
 
 ## Organização
 

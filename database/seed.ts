@@ -9,6 +9,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "../src/db/schema.ts";
 import { CLUB, COURSES, FOUNDERS, GALLERY, HOME, PAGES, PARTNERS, PAYMENTS, POST_CATEGORIES, POSTS, SITE } from "./content.ts";
+import { markPhotoRefreshCurrent } from "./photo-refresh.ts";
 
 type PhotoManifest = Record<string, { hash: string; width: number; height: number; widths: number[]; alt: string; category: string; focal: [number, number] }>;
 
@@ -100,13 +101,14 @@ async function main(): Promise<void> {
     ),
   );
 
-  await seedWhenEmpty(schema.galleryItems, () =>
-    db
+  await seedWhenEmpty(schema.galleryItems, async () => {
+    await db
       .insert(schema.galleryItems)
       .values(
         (["espaco", "momentos"] as const).flatMap((album) => GALLERY[album].map((slug, index) => ({ mediaId: mediaId(ids, slug), album, sortOrder: index }))),
-      ),
-  );
+      );
+    await markPhotoRefreshCurrent(db);
+  });
 
   await db
     .insert(schema.postCategories)

@@ -39,6 +39,8 @@ PROFILES = {
     "portrait": {"lift": 0.05, "contrast": 1.03, "color": 0.97, "red": 1.0, "blue": 1.01, "autocontrast": 0.0},
     "phone": {"lift": 0.03, "contrast": 1.05, "color": 1.06, "red": 1.02, "blue": 0.97, "autocontrast": 0.4},
     "archive": {"lift": 0.02, "contrast": 1.02, "color": 1.02, "red": 1.0, "blue": 1.0, "autocontrast": 0.3},
+    # Images delivered already edited: any extra contrast or red clips their saturated reds.
+    "finished": {"lift": 0.0, "contrast": 1.0, "color": 1.0, "red": 1.0, "blue": 1.0, "autocontrast": 0.0},
 }
 
 SRGB = ImageCms.createProfile("sRGB")

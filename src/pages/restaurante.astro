@@ -14,8 +14,14 @@ import { getSetting, whatsappLink } from "../lib/settings";
 const [page, menu, site, founders] = await Promise.all([getPage("restaurante"), getMenu(), getSetting("site"), getFounders()]);
 if (!page) throw new Error('Page "restaurante" is missing: run the content seed');
 const chef = founders.find((founder) => founder.name === "Diego Peixoto Jacob");
-const pictures = await picturesBySlug(["charcutaria-panela", "copo-garrafa", "salao-verde"]);
-const gallery = ["charcutaria-panela", "copo-garrafa", "salao-verde"].flatMap((slug) => pictures.get(slug) ?? []);
+// A dish, the dose that goes with it and the table service, in this order.
+const TRIO = ["torresmo-cobre", "copo-garrafa", "anotacoes"];
+const pictures = await picturesBySlug(TRIO);
+const gallery = TRIO.map((slug) => {
+  const found = pictures.get(slug);
+  if (!found) throw new Error(`Photo "${slug}" is missing from media`);
+  return found;
+});
 const reserve = whatsappLink(site.whatsapp, "Olá! Gostaria de reservar uma mesa no restaurante da Esquina da Cachaça.");
 ---
 

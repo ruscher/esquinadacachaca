@@ -1,6 +1,7 @@
 {
   "roots": {
     "fotos": "../docs/Fotos",
+    "fotosNovas": "../Fotos",
     "docs": "../docs",
     "insumos": "../ESQUINA DA CACHAÇA/INSUMOS",
     "projeto": ".."
@@ -149,6 +150,14 @@
       "category": "pessoas",
       "focal": [55, 50],
       "alt": "Anfitrião sorridente fazendo anotações à mesa, com a torre de barris ao lado"
+    },
+    {
+      "id": "torresmo-cobre",
+      "src": "fotosNovas/Firefly_gpt-image_Deixar apenas o prato de torresmo sobre a mesa. Tirar também os escritos 467326.png",
+      "grade": "finished",
+      "category": "gastronomia",
+      "focal": [60, 60],
+      "alt": "Torresmo dourado com limão, pimentas vermelhas e ervas em uma panela de cobre sobre mesa de madeira"
     },
     {
       "id": "charcutaria-panela",
