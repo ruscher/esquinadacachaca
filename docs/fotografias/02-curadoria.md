@@ -1,0 +1,42 @@
+# Fotografias 2: curadoria
+
+## Acervo novo
+
+A pasta `Fotos/` repete as 72 fotos do ensaio já catalogado; a única imagem nova é o torresmo. As 48 fotos do ensaio ainda fora do catálogo são quadros alternativos de cenas já publicadas: 20 da mesa com a equipe, 6 de garrafas, 5 da panelinha de linguiça, 5 da revista, 4 do copo com garrafa, 4 da dupla junto aos barris e 4 de barris e prateleiras. Por isso o acervo visível cresceu com fotos que já estavam tratadas no catálogo (do ensaio e do celular) mas não apareciam em rota nenhuma, em vez de gerar quase-duplicatas.
+
+## Fotos usadas
+
+| Origem                                        | Identificador    | Destino                                                                                                           | Tratamento                                       | Foco       | Texto alternativo                                                                                   | Motivo                                                                                                                |
+| --------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ---------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `Fotos/Firefly_gpt-image_… 467326.png` (novo) | `torresmo-cobre` | `/` (Restaurante), `/restaurante` (trio, 1ª), `/a-esquina` (cartão Restaurante), `/galeria` (O espaço, posição 8) | `finished`: sem ajuste de cor, só redimensionado | `[60, 60]` | Torresmo dourado com limão, pimentas vermelhas e ervas em uma panela de cobre sobre mesa de madeira | Pedido da casa; substitui a panelinha de linguiça                                                                     |
+| `docs/Fotos/DSC01835.jpg`                     | `salao-amplo`    | Capa padrão de `/restaurante`                                                                                     | `interior` (já tratada)                          | `[50, 55]` | Vista ampla do salão com mesas rústicas e o acervo de cachaças ao redor                             | Horizontal, mostra onde se come; evita repetir o torresmo logo acima do trio. Capa decorativa (`alt=""` no cabeçalho) |
+| `docs/Fotos/DSC01925.jpg`                     | `anotacoes`      | `/restaurante` (trio, 3ª) e `/galeria`                                                                            | `portrait` (já tratada)                          | `[55, 50]` | Anfitrião sorridente fazendo anotações à mesa, com a torre de barris ao lado                        | Cena de serviço ao lado do prato e da dose; substitui a foto de celular do salão no trio                              |
+| `docs/Fotos/DSC01842.jpg`                     | `barris-salao`   | `/galeria`                                                                                                        | `interior` (já tratada)                          | `[50, 45]` | Barris de madeira empilhados em estrutura verde no salão                                            | Arquitetura: as torres de barris com o salão ao fundo                                                                 |
+| `docs/Sem título5.jpg`                        | `mesa-tabuleiro` | `/galeria`                                                                                                        | `phone` (já tratada)                             | `[50, 55]` | Mesa de madeira com tampo de vidro diante de estantes de cachaças                                   | Detalhe da mesa com tampo de palha trançada                                                                           |
+| `docs/Fotos/DSC01820.jpg`                     | `rotulo-boi`     | `/galeria`                                                                                                        | `interior` (já tratada)                          | `[50, 50]` | Garrafa e embalagem ilustrada de cachaça sobre a prateleira de madeira                              | Detalhe de rótulos, sem par na galeria                                                                                |
+| `docs/Sem título6.jpg`                        | `acervo-balcao`  | `/galeria`                                                                                                        | `phone` (já tratada)                             | `[50, 50]` | Balcão e acervo de cachaças vistos do salão                                                         | Plano aberto do balcão, ângulo ausente na galeria                                                                     |
+
+Nenhum texto alternativo atribui nome a pessoas. A foto do torresmo não gerou preço, item de cardápio nem oferta.
+
+A capa de `/restaurante` e a de `/a-esquina` (`salao-teto-palha`, `DSC01838`) são do mesmo salão em ângulos vizinhos. Era a única horizontal do salão em alta resolução ainda não usada; se a casa preferir outra, basta trocar a capa no painel.
+
+## Tratamento do torresmo
+
+O perfil `food` (contraste 1,07, cor 1,04, vermelho 1,01, sombras +3 %) foi medido sobre o original: os pixels com vermelho estourado (R ≥ 254) passaram de 0,83 % para 5,77 %, e a madeira escura clareou. A imagem já chega finalizada e quente, então ganhou o perfil `finished`, que não altera cor nem contraste; as demais fotos mantêm seus perfis. Os derivados menores recebem a mesma nitidez leve das outras fotos; a diferença média entre o original e o maior derivado, que não é redimensionado, é de 2 em 255 por canal, só da compressão.
+
+## Enquadramento
+
+- Destaque da home lado a lado (≥ 900 px): a foto aparece quase inteira na proporção 3:4 e define a altura da linha (cerca de 950 px em 1440 e 1700 px em 2560; a foto 2:3 anterior deixava a linha mais alta). Panela inteira, duas alças e margem de mesa em todas as larguras.
+- Home em coluna única (< 900 px): na proporção nativa 3:4 sobrava madeira vazia acima do prato. O bloco ganhou proporção 4:3 local, que remove o excesso de cima e aproxima o título; `Picture.astro` não mudou.
+- Trio de `/restaurante` (2:3): a alça direita e a borda inferior ficam dentro do quadro com o foco `[60, 60]`.
+- `focalClasses` arredonda o foco de dez em dez; `[60, 60]` já cai em `fx-60 fy-60`.
+
+## Visível por rota
+
+| Rota           | Fotos                                                                                                                                                                                                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/`            | Abertura `salao-prateleiras` (escolha do painel, inalterada); `fachada-letreiro`, `barril-amburana`; **`torresmo-cobre`**; espaços `salao-verde`, `dose-servida`, `torre-barris`, `alambique-cobre`; prévia da galeria com as 7 primeiras do álbum, sem o torresmo |
+| `/restaurante` | Capa **`salao-amplo`**; trio **`torresmo-cobre`**, `copo-garrafa`, **`anotacoes`**; retrato do chef                                                                                                                                                                |
+| `/a-esquina`   | Cartão Restaurante **`torresmo-cobre`**; demais cartões e capa inalterados                                                                                                                                                                                         |
+| `/galeria`     | O espaço: 25 fotos (20 anteriores, com **`torresmo-cobre`** na posição 8, mais **`barris-salao`**, **`mesa-tabuleiro`**, **`rotulo-boi`**, **`acervo-balcao`**, **`anotacoes`** no fim); Momentos inalterado                                                       |
+| Bar Lamparina  | Inalterado (`dose-servida`): nenhuma foto nova corresponde ao bar                                                                                                                                                                                                  |
