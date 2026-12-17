@@ -1,5 +1,12 @@
 # Histórico de alterações
 
+## Próxima versão (ramo `loja`, não publicada)
+
+- Loja em `/loja` com os 10 rótulos da Remedin: vitrine com busca, filtros e comparação, ficha por volume, carrinho, envio de solicitação sem pagamento, recibo com protocolo e acompanhamento por link pessoal.
+- Acesso à loja só após verificação de idade por provedor; sem provedor configurado a loja fica fechada e os links somem do site.
+- Painel **Loja**: fila de pedidos com filtros e CSV, orçamento por escrito com reserva opcional, aprovação de preços em lote com auditoria, estoque com razão de movimentos, tabela de frete e retirada, avisos de reposição.
+- Catálogo versionado em `catalog/remedin.json`, com coletor (`pnpm catalog:check`) e importador que preserva edições do painel (`pnpm catalog:import`).
+
 ## 1.1.1 (17/12/2026)
 
 - Funções da Vercel e prévia Docker em Node.js 26 (LTS), com `@astrojs/vercel` 12 e Astro 7.5.

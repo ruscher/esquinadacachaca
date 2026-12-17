@@ -14,9 +14,9 @@ Endereço: `https://esquinadacachacadf.com.br/admin`
 
 | Papel              | Pode                                                                                                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Administração      | Tudo, inclusive usuários, auditoria e anonimização de clientes                                                                                               |
+| Administração      | Tudo, inclusive usuários, auditoria, anonimização de clientes e preços da loja                                                                               |
 | Editor de conteúdo | Notícias, páginas, fundadores, parceiros, cardápio, galeria, fotografias, configurações de contato, início e cursos, cursos e eventos, mensagens, newsletter |
-| Operacional        | Cursos e eventos, pedidos e inscrições, mensagens, newsletter                                                                                                |
+| Operacional        | Cursos e eventos, pedidos e inscrições, mensagens, newsletter, loja (exceto preços)                                                                          |
 | Financeiro         | Pedidos, clientes, financeiro, reembolsos, preço e benefícios do Clube, formas de pagamento                                                                  |
 
 ## Tarefas do dia a dia
@@ -36,6 +36,7 @@ Endereço: `https://esquinadacachacadf.com.br/admin`
 - **Mensagens:** contatos e pedidos de aviso de cursos. Assunto "Privacidade (LGPD)" deve ser respondido em até 15 dias. Marque como atendida; use "Aplicar retenção" periodicamente.
 - **Newsletter:** exporte os inscritos (o arquivo traz o link de cancelamento de cada pessoa, que deve ir em todo envio).
 - **Configurações:** contato, endereço, horários, redes; chamada e foto do topo; texto dos cursos (Editor/Administração); Clube (preço, benefícios, adesões abertas), formas de pagamento e prazos de reserva (Financeiro/Administração).
+- **Loja:** solicitações, orçamentos, preços, estoque e frete. Manual em `loja/04-pedidos-e-frete.md`.
 - **Páginas:** textos institucionais e políticas. Políticas marcadas "Aguardando aprovação" devem ser revisadas pela responsável; um administrador marca a aprovação.
 
 ## Painel inicial

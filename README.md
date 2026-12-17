@@ -33,6 +33,8 @@ docker compose --profile site down                              # para tudo (os 
 
 Sem `BLOB_READ_WRITE_TOKEN`, o envio de fotografias pelo painel fica desativado, como em produção.
 
+A loja (`/loja`) fica fechada sem um provedor de verificação de idade. Para mostrá-la na prévia com o simulador, suba com `PREVIEW_AGE_PROVIDER=simulator docker compose --profile site up -d --build`; sem a variável ela volta a fechar. Detalhes da loja em [`docs/loja/`](docs/loja/).
+
 Atrás de um proxy reverso com HTTPS (por exemplo Caddy com `reverse_proxy 127.0.0.1:8180`), grave no `.env` `WEB_PORT=8180` e `PREVIEW_SITE_URL=https://<seu-domínio>`: o Compose lê esses valores em toda subida, e os links do site (canônico, e-mails, retorno do Asaas) usam o domínio público. Valores com `$` (chaves do Asaas) vão entre aspas simples no `.env`.
 
 ## Comandos
@@ -48,6 +50,8 @@ Atrás de um proxy reverso com HTTPS (por exemplo Caddy com `reverse_proxy 127.0
 | `pnpm db:photo-refresh`                | Aplica uma vez a troca de fotos da 1.1.0 em bancos antigos; `--preview` mostra, `--revert` desfaz                  |
 | `pnpm photos`                          | Trata e exporta as fotos de `scripts/photos.json` (originais em `../docs/Fotos` e `../Fotos`, fora do repositório) |
 | `pnpm brand`                           | Extrai logos e ícones dos PDFs da marca                                                                            |
+| `pnpm catalog:check`                   | Compara o site da Remedin com `catalog/remedin.json`; `--photos DIR` baixa fotos novas                             |
+| `pnpm catalog:import <arquivo>`        | Simula a importação do catálogo da loja e mostra o relatório; `--apply` grava                                      |
 
 ## Organização
 

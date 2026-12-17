@@ -1,5 +1,7 @@
 # Pendências e validações
 
+As pendências da loja (`/loja`) estão em `loja/07-testes-e-entrega.md`, seção Bloqueios reais.
+
 ## Dependem da cliente
 
 | #   | Pendência                                                                                                                                          | Impacto                                                                                                                                                 | Como resolver                                                                  |
