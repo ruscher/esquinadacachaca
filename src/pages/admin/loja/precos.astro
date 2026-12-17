@@ -12,11 +12,12 @@ if (user instanceof Response) return user;
 let problem: string | null = null;
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
-  // Each checkbox carries the SKU and the reference price shown in the preview.
-  const seen = new Map<string, number>();
+  // Each checkbox carries the SKU and both prices shown in the preview; "-" is a store price not set yet.
+  const seen = new Map<string, { partnerCents: number; currentCents: number | null }>();
   for (const entry of form.getAll("approve")) {
-    const [variantId, cents] = String(entry).split(":");
-    if (isUuid(variantId) && /^\d{1,9}$/.test(cents ?? "")) seen.set(variantId, Number(cents));
+    const [variantId, partner, current] = String(entry).split(":");
+    if (isUuid(variantId) && /^\d{1,9}$/.test(partner ?? "") && /^(\d{1,9}|-)$/.test(current ?? ""))
+      seen.set(variantId, { partnerCents: Number(partner), currentCents: current === "-" ? null : Number(current) });
   }
   try {
     if (form.get("confirm") !== "on") throw new StockRefused("Confirme que conferiu os preços.");
@@ -52,7 +53,7 @@ const pending = await pendingPartnerPrices();
               {pending.map((change) => (
                 <tr>
                   <td>
-                    <input type="checkbox" name="approve" value={`${change.variantId}:${change.partnerCents}`} aria-label={`Aprovar ${change.sku}`} />
+                    <input type="checkbox" name="approve" value={`${change.variantId}:${change.partnerCents}:${change.currentCents ?? "-"}`} aria-label={`Aprovar ${change.sku}`} />
                   </td>
                   <td>{change.sku}</td>
                   <td>{change.name} {change.volumeMl} mL</td>

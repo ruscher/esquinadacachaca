@@ -1,5 +1,5 @@
 {
-  "id": "6b919027-af29-4afa-a27e-829674493469",
+  "id": "4dd5b8cd-c06f-46df-bdca-1151ffb22aa6",
   "prevId": "5bb79c2a-a930-4b33-b425-15afe84a33bd",
   "version": "7",
   "dialect": "postgresql",
@@ -2078,24 +2078,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notified_at": {
-          "name": "notified_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "unsubscribed_at": {
-          "name": "unsubscribed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",

@@ -5,6 +5,8 @@ import { db } from "../../src/db";
 import { ageVerifications, partners, stockMovements, storeCarts, storeOrders, storeProducts, storeVariants } from "../../src/db/schema";
 import { AgeCheckRefused, finishAgeCheck, passedAgeCheck, simulator, simulatorCredential, startAgeCheck } from "../../src/lib/age-gate";
 import { sha256 } from "../../src/lib/crypto";
+import { RestockRefused, sendRestockAlerts, subscribeRestock } from "../../src/lib/restock";
+import { summarize } from "../../src/lib/store";
 import {
   buildReview,
   changeStatus,
@@ -15,6 +17,7 @@ import {
   submitRequest,
   TransitionRefused,
 } from "../../src/lib/store-orders";
+import { approvePartnerPrices, StockRefused } from "../../src/lib/store-stock";
 
 const AGE = { provider: "simulator", verifiedAt: new Date() };
 const ORIGIN = new URL("http://localhost:4321");
@@ -147,12 +150,46 @@ describe("store requests", () => {
     expect((await submitRequest(input(review.fingerprint), items, AGE)).kind).toBe("blocked");
   });
 
+  test("a hidden partner's bottles cannot be ordered from an old cart", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 3 });
+    const items = [{ variantId: variant.id, quantity: 1 }];
+    await db.update(partners).set({ published: false }).where(eq(partners.slug, "cachaca-remedin"));
+    try {
+      expect((await summarize(items)).orderable).toBe(false);
+    } finally {
+      await db.update(partners).set({ published: true }).where(eq(partners.slug, "cachaca-remedin"));
+    }
+    expect((await summarize(items)).orderable).toBe(true);
+  });
+
   test("only the private token opens an order", async () => {
     const variant = await bottle({ priceCents: 1500, onHand: 3 });
     const { code, token } = await submitted([{ variantId: variant.id, quantity: 1 }]);
     expect(await orderForVisitor(code, token)).not.toBeNull();
     expect(await orderForVisitor(code, `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`)).toBeNull();
     expect(await orderForVisitor(code, "")).toBeNull();
+  });
+});
+
+describe("prices and restock notices", () => {
+  test("approving refuses a store price changed since the preview", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 3 });
+    await db.update(storeVariants).set({ partnerPriceCents: 1800 }).where(eq(storeVariants.id, variant.id));
+    const shown = new Map([[variant.id, { partnerCents: 1800, currentCents: 1500 }]]);
+    await db.update(storeVariants).set({ priceCents: 1600 }).where(eq(storeVariants.id, variant.id));
+    await expect(approvePartnerPrices(shown)).rejects.toBeInstanceOf(StockRefused);
+    expect((await variantRow(variant.id))?.priceCents).toBe(1600);
+    shown.set(variant.id, { partnerCents: 1800, currentCents: 1600 });
+    await approvePartnerPrices(shown);
+    expect((await variantRow(variant.id))?.priceCents).toBe(1800);
+  });
+
+  test("no notice goes out while the bottle still shows unavailable", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 0 });
+    await subscribeRestock(variant.id, "aviso@example.com");
+    // SMTP is off in this suite, so only the availability check can name the bottle as unavailable.
+    await expect(sendRestockAlerts(variant.id, ORIGIN.origin)).rejects.toThrow(RestockRefused);
+    await expect(sendRestockAlerts(variant.id, ORIGIN.origin)).rejects.toThrow(/indisponível/);
   });
 });
 
@@ -181,6 +218,29 @@ describe("reservations", () => {
       .from(stockMovements)
       .where(eq(stockMovements.orderId, orderId));
     expect(ledger?.held).toBe(0);
+  });
+
+  test("a quote renewed after the expiry sweep read it is not expired", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 2 });
+    const { orderId } = await submitted([{ variantId: variant.id, quantity: 1 }]);
+    await changeStatus(orderId, "quoted", { quote: quote(true) });
+    await expect(changeStatus(orderId, "expired", {})).rejects.toBeInstanceOf(TransitionRefused);
+    expect(await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, orderId) })).toMatchObject({ status: "quoted" });
+    expect((await variantRow(variant.id))?.reserved).toBe(1);
+  });
+
+  test("an accepted quote still ends at its validity and frees its bottles", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 2 });
+    const { orderId } = await submitted([{ variantId: variant.id, quantity: 2 }]);
+    await changeStatus(orderId, "quoted", { quote: quote(true) });
+    await changeStatus(orderId, "accepted", {});
+    await db
+      .update(storeOrders)
+      .set({ quoteValidUntil: new Date(Date.now() - 1000) })
+      .where(eq(storeOrders.id, orderId));
+    await expireQuotes();
+    expect((await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, orderId) }))?.status).toBe("expired");
+    expect((await variantRow(variant.id))?.reserved).toBe(0);
   });
 
   test("an overdue quote expires, frees its bottles and can no longer be accepted", async () => {

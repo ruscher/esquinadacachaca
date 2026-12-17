@@ -1,5 +1,5 @@
 ---
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import Field from "../../../../components/admin/Field.astro";
 import MediaPicker from "../../../../components/admin/MediaPicker.astro";
@@ -13,7 +13,7 @@ import { can } from "../../../../lib/auth";
 import { centsToInput, formatMoney, formatShortDateTime, parseMoney } from "../../../../lib/format";
 import { parseForm } from "../../../../lib/forms";
 import { mediaLibrary, pickedMedia, UploadError } from "../../../../lib/media";
-import { sendRestockAlerts } from "../../../../lib/restock";
+import { RestockRefused, sendRestockAlerts } from "../../../../lib/restock";
 import { MANUAL_REASON_LABEL, type ManualReason, recordStock, StockRefused } from "../../../../lib/store-stock";
 
 const user = guard(Astro, "store");
@@ -119,7 +119,7 @@ if (Astro.request.method === "POST") {
       return redirectWithFlash(here, "salvo");
     } else if (intent === "stock") {
       const reason = String(form.get("reason") ?? "") as ManualReason;
-      if (!(reason in MANUAL_REASON_LABEL)) throw new StockRefused("Escolha o tipo de movimento.");
+      if (!Object.hasOwn(MANUAL_REASON_LABEL, reason)) throw new StockRefused("Escolha o tipo de movimento.");
       const quantity = Number(form.get("quantity"));
       const note = String(form.get("note") ?? "")
         .trim()
@@ -129,12 +129,12 @@ if (Astro.request.method === "POST") {
       return redirectWithFlash(here, "salvo");
     } else if (intent === "restock") {
       const sent = await sendRestockAlerts(variant.id, (Astro.site ?? Astro.url).origin);
-      if (sent === 0) throw new StockRefused("Nenhum aviso enviado: confira o envio de e-mails (SMTP) e se há inscritos aguardando.");
+      if (sent === 0) throw new RestockRefused("Nenhum aviso enviado: não há inscritos aguardando ou o servidor de e-mail recusou o envio.");
       await audit(Astro, "restock.send", "store_variant", variant.id, { sku: variant.sku, sent });
       return redirectWithFlash(here, "enviado");
     }
   } catch (caught) {
-    if (!(caught instanceof StockRefused)) throw caught;
+    if (!(caught instanceof StockRefused || caught instanceof RestockRefused)) throw caught;
     problem = caught.message;
   }
   Astro.response.status = 422;
@@ -155,7 +155,7 @@ const [variants, movements, waiting, library] = await Promise.all([
     .select({ variantId: restockAlerts.variantId, count: sql<number>`count(*)::int` })
     .from(restockAlerts)
     .innerJoin(storeVariants, eq(storeVariants.id, restockAlerts.variantId))
-    .where(and(eq(storeVariants.productId, product.id), isNull(restockAlerts.notifiedAt), isNull(restockAlerts.unsubscribedAt)))
+    .where(eq(storeVariants.productId, product.id))
     .groupBy(restockAlerts.variantId),
   mediaLibrary(),
 ]);

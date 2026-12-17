@@ -14,7 +14,7 @@ Migração `database/migrations/0001_store.sql` (schema em `src/db/schema.ts`, s
 | `store_orders`       | Solicitação: protocolo, contato, recebimento, totais calculados no servidor, orçamento, termos aceitos          |
 | `store_order_items`  | Cópia do que o cliente viu ao enviar; mudanças posteriores no catálogo não a alteram                            |
 | `store_order_events` | Histórico de situações, com a mensagem que o cliente vê e o autor                                               |
-| `restock_alerts`     | Pedidos de aviso de reposição por SKU, com versão do consentimento e cancelamento                               |
+| `restock_alerts`     | Pedidos de aviso de reposição por SKU, com versão do consentimento; apagados quando o aviso sai                 |
 | `shipping_rates`     | Tabela de entrega: faixa de CEP, peso máximo, preço, prazo, ativa, bloqueada                                    |
 
 ## Regras guardadas pelo banco

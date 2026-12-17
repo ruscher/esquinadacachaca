@@ -101,6 +101,8 @@ test("an adult sends a request without payment and the team answers it", async (
   await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Pedido recebido · aguardando análise");
   const code = (await customer.locator(".eyebrow").first().textContent())?.match(/LJ-[A-Z0-9]{8}/)?.[0];
   expect(code).toBeTruthy();
+  const privateLink = (await customer.locator(".order__link").textContent()) ?? "";
+  expect(privateLink).toContain("?t=");
   await customer.goto(`/loja/pedido/${code}`);
   await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Pedido recebido · aguardando análise");
   await expect(customer.getByText("Pagamento: não iniciado. Nenhum valor foi cobrado.")).toBeVisible();
@@ -110,6 +112,16 @@ test("an adult sends a request without payment and the team answers it", async (
   const [order] = await sql<{ id: string; notified_at: Date | null; payment_status: string }[]>`
     select id, notified_at, payment_status from store_orders where code = ${code ?? ""}`;
   expect(order).toMatchObject({ notified_at: null, payment_status: "not_started" });
+
+  // The private link opened before the age check keeps its token out of the check's URL.
+  const elsewhere = await (await browser.newContext()).newPage();
+  await elsewhere.goto(new URL(privateLink).pathname + new URL(privateLink).search);
+  await expect(elsewhere).toHaveURL(/\/loja\/idade\?voltar=/);
+  expect(elsewhere.url()).not.toContain("t%3D");
+  await elsewhere.getByRole("button", { name: "Verificar minha idade" }).click();
+  await elsewhere.getByRole("button", { name: "Simular maior de 18" }).click();
+  await expect(elsewhere).toHaveURL(new RegExp(`/loja/pedido/${code}$`));
+  await expect(elsewhere.getByRole("heading", { level: 1 })).toHaveText("Pedido recebido · aguardando análise");
 
   // Knowing the protocol is not enough to read it.
   const stranger = await adultVisitor(browser);

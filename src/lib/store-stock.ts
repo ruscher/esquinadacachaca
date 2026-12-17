@@ -61,11 +61,11 @@ export async function pendingPartnerPrices(): Promise<PriceChange[]> {
 }
 
 /**
- * Copies the partner price exactly onto the chosen SKUs. `seen` is the partner price
- * each SKU had in the preview, so a catalog import between preview and approval is
- * refused instead of approving a price nobody looked at.
+ * Copies the partner price exactly onto the chosen SKUs. `seen` holds both prices each
+ * SKU showed in the preview, so a catalog import or a price edited by someone else
+ * between preview and approval is refused instead of approving a change nobody looked at.
  */
-export async function approvePartnerPrices(seen: Map<string, number>): Promise<PriceChange[]> {
+export async function approvePartnerPrices(seen: Map<string, { partnerCents: number; currentCents: number | null }>): Promise<PriceChange[]> {
   if (seen.size === 0) throw new StockRefused("Selecione ao menos um preço.");
   return db.transaction(async (tx) => {
     const ids = [...seen.keys()].sort();
@@ -87,8 +87,9 @@ export async function approvePartnerPrices(seen: Map<string, number>): Promise<P
     const now = new Date();
     const applied: PriceChange[] = [];
     for (const row of rows) {
-      if (row.partnerCents === null || row.partnerCents !== seen.get(row.variantId))
-        throw new StockRefused(`O preço de referência de ${row.sku} mudou desde a prévia. Revise a lista.`);
+      const shown = seen.get(row.variantId);
+      if (row.partnerCents === null || row.partnerCents !== shown?.partnerCents || row.currentCents !== shown.currentCents)
+        throw new StockRefused(`O preço de ${row.sku} mudou desde a prévia. Revise a lista.`);
       await tx.update(storeVariants).set({ priceCents: row.partnerCents, priceConfirmedAt: now }).where(eq(storeVariants.id, row.variantId));
       applied.push({ ...row, partnerCents: row.partnerCents });
     }

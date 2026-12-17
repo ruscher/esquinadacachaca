@@ -1,5 +1,6 @@
-import { SESSION_SECRET, STORE_CHECKOUT_MODE, STORE_ORDERS_EMAIL } from "astro:env/server";
+import { SESSION_SECRET, STORE_ORDERS_EMAIL } from "astro:env/server";
 import { createHmac, randomInt } from "node:crypto";
+import type { AstroCookies } from "astro";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, or, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Transaction } from "../db";
@@ -17,13 +18,6 @@ import { type CartSummary, purgeStaleCarts, summarize } from "./store";
  * when it is sent. Totals are recomputed here; the browser only says what it saw,
  * as a fingerprint, so any change between review and submission asks for a new review.
  */
-
-export type CheckoutMode = "request_only";
-
-/** Only "request_only" exists: an unknown or missing value, or a payment mode not built yet, keeps charges off. */
-export function checkoutMode(): { mode: CheckoutMode; requested: string | null } {
-  return { mode: "request_only", requested: STORE_CHECKOUT_MODE ?? null };
-}
 
 export type OrderStatus = (typeof storeOrders.$inferSelect)["status"];
 export const OPEN_STATUSES: OrderStatus[] = ["received", "reviewing", "awaiting_info", "quoted"];
@@ -81,10 +75,11 @@ export type Review = {
 
 export async function buildReview(items: Parameters<typeof summarize>[0], fulfillment: "pickup" | "delivery", postalCode: string | null): Promise<Review> {
   const summary = await summarize(items);
-  const shipping: ShippingQuote = fulfillment === "pickup" || !postalCode ? { kind: "pickup" } : await quoteShipping(postalCode, summary.weightG);
+  let shipping: ShippingQuote = { kind: "pickup" };
+  if (fulfillment === "delivery") shipping = postalCode ? await quoteShipping(postalCode, summary.weightG) : { kind: "manual", reason: "no-rate" };
   const shippingCents = shipping.kind === "rate" ? shipping.priceCents : shipping.kind === "pickup" ? 0 : null;
-  const complete = summary.pendingLines === 0 && shippingCents !== null && summary.lines.every((line) => line.lineCents !== null);
-  const totalCents = complete && shippingCents !== null ? summary.knownSubtotalCents + shippingCents : null;
+  // A line with a price but uncounted stock is still pending, so no pending lines means every price is known.
+  const totalCents = summary.pendingLines === 0 && shippingCents !== null ? summary.knownSubtotalCents + shippingCents : null;
   const seen = {
     lines: summary.lines.map((line) => [line.sku, line.quantity, line.unitPriceCents, line.offer.state, line.problem]),
     fulfillment,
@@ -229,11 +224,18 @@ export async function submitRequest(input: RequestInput, items: Parameters<typeo
 
 /* ---------- Customer access ---------- */
 
+/** Keeps the visitor's access token in a cookie scoped to the order page, so links can drop it from the URL. */
+export function rememberOrderLink(cookies: AstroCookies, code: string, token: string, secure: boolean): void {
+  cookies.set(`loja_pedido_${code}`, token, { path: `/loja/pedido/${code}`, httpOnly: true, secure, sameSite: "lax", maxAge: 180 * 86_400 });
+}
+
 export async function orderForVisitor(code: string, token: string) {
   if (!/^LJ-[A-Z0-9]{8}$/.test(code) || token.length < 20 || token.length > 100) return null;
+  const found = await db.query.storeOrders.findFirst({ where: eq(storeOrders.code, code), columns: { accessTokenHash: true } });
+  if (!found || !safeEqual(found.accessTokenHash, sha256(token))) return null;
   await expireQuotes();
   const order = await db.query.storeOrders.findFirst({ where: eq(storeOrders.code, code) });
-  if (!order || !safeEqual(order.accessTokenHash, sha256(token))) return null;
+  if (!order) return null;
   const [items, events] = await Promise.all([
     db.select().from(storeOrderItems).where(eq(storeOrderItems.orderId, order.id)),
     db.select().from(storeOrderEvents).where(eq(storeOrderEvents.orderId, order.id)).orderBy(asc(storeOrderEvents.createdAt)),
@@ -250,7 +252,8 @@ const ALLOWED: Record<OrderStatus, OrderStatus[]> = {
   reviewing: ["awaiting_info", "quoted", "cancelled"],
   awaiting_info: ["reviewing", "quoted", "cancelled"],
   quoted: ["quoted", "accepted", "cancelled", "expired"],
-  accepted: ["cancelled"],
+  // Accepting is not buying: the quote, and any reservation, still ends at its validity.
+  accepted: ["cancelled", "expired"],
   cancelled: [],
   expired: [],
 };
@@ -273,6 +276,9 @@ export async function changeStatus(
     if (!ALLOWED[order.status].includes(next))
       throw new TransitionRefused(`Um pedido "${STATUS_LABEL[order.status]}" não pode passar para "${STATUS_LABEL[next]}".`);
     const now = new Date();
+    // The expiry sweep reads without a lock; a quote renewed since then is not overdue anymore.
+    if (next === "expired" && (!order.quoteValidUntil || order.quoteValidUntil >= now)) throw new TransitionRefused("O orçamento ainda está válido.");
+    if (next === "quoted" || next === "cancelled" || next === "expired") await lockOrderVariants(tx, order.id);
     const changes: Partial<typeof storeOrders.$inferInsert> = { status: next };
     if (next === "quoted") {
       const quote = options.quote;
@@ -302,7 +308,22 @@ export async function changeStatus(
   });
 }
 
-/** Reserves every counted item of an order; variants are locked in id order so two orders never deadlock. */
+/**
+ * Locks every SKU the order lists or still holds, in id order, before any release or
+ * reservation, so two orders touching the same SKUs never wait on each other in a cycle.
+ */
+async function lockOrderVariants(tx: Transaction, orderId: string): Promise<void> {
+  const listed = tx.select({ id: storeOrderItems.variantId }).from(storeOrderItems).where(eq(storeOrderItems.orderId, orderId));
+  const held = tx.select({ id: stockMovements.variantId }).from(stockMovements).where(eq(stockMovements.orderId, orderId));
+  await tx
+    .select({ id: storeVariants.id })
+    .from(storeVariants)
+    .where(or(inArray(storeVariants.id, listed), inArray(storeVariants.id, held)))
+    .orderBy(asc(storeVariants.id))
+    .for("update");
+}
+
+/** Reserves every counted item of an order; the caller already holds the SKU locks. */
 async function reserveForOrder(tx: Transaction, orderId: string, userId: string | null): Promise<void> {
   const items = await tx.select().from(storeOrderItems).where(eq(storeOrderItems.orderId, orderId)).orderBy(asc(storeOrderItems.variantId));
   const variants = await tx
@@ -314,8 +335,7 @@ async function reserveForOrder(tx: Transaction, orderId: string, userId: string 
         items.map((item) => item.variantId),
       ),
     )
-    .orderBy(asc(storeVariants.id))
-    .for("update");
+    .orderBy(asc(storeVariants.id));
   const byId = new Map(variants.map((variant) => [variant.id, variant]));
   for (const item of items) {
     const variant = byId.get(item.variantId);
@@ -329,7 +349,7 @@ async function reserveForOrder(tx: Transaction, orderId: string, userId: string 
   }
 }
 
-/** Gives back what the order still holds, computed from the ledger, so a second release finds nothing. */
+/** Gives back what the order still holds, computed from the ledger, so a second release finds nothing; the caller holds the SKU locks. */
 async function releaseReservations(tx: Transaction, orderId: string, userId: string | null): Promise<void> {
   const held = await tx
     .select({ variantId: stockMovements.variantId, quantity: sql<number>`sum(${stockMovements.reservedDelta})::int` })
@@ -339,7 +359,6 @@ async function releaseReservations(tx: Transaction, orderId: string, userId: str
     .orderBy(asc(stockMovements.variantId));
   for (const { variantId, quantity } of held) {
     if (quantity <= 0) continue;
-    await tx.select({ id: storeVariants.id }).from(storeVariants).where(eq(storeVariants.id, variantId)).for("update");
     await tx
       .update(storeVariants)
       .set({ reserved: sql`${storeVariants.reserved} - ${quantity}` })
@@ -353,14 +372,14 @@ export async function expireQuotes(now = new Date()): Promise<number> {
   const due = await db
     .select({ id: storeOrders.id })
     .from(storeOrders)
-    .where(and(eq(storeOrders.status, "quoted"), lt(storeOrders.quoteValidUntil, now)));
+    .where(and(inArray(storeOrders.status, ["quoted", "accepted"]), lt(storeOrders.quoteValidUntil, now)));
   let expired = 0;
   for (const { id } of due) {
     try {
       await changeStatus(id, "expired", { note: "Validade do orçamento encerrada." });
       expired++;
     } catch (error) {
-      // Another request moved it first (accepted or expired it): nothing left to do here.
+      // Another request moved it first (renewed, cancelled or expired it): nothing left to do here.
       if (!(error instanceof TransitionRefused)) throw error;
     }
   }
@@ -374,12 +393,13 @@ const NOTIFY_ATTEMPTS = 5;
 /** Tells the team about a new request. Failures leave it for the cron retry; the request itself is already saved. */
 export async function notifyTeam(orderId: string, origin: string): Promise<boolean> {
   if (!mailConfigured() || !STORE_ORDERS_EMAIL) return false;
-  const order = await db.query.storeOrders.findFirst({ where: and(eq(storeOrders.id, orderId), isNull(storeOrders.notifiedAt)) });
-  if (!order || order.notifyAttempts >= NOTIFY_ATTEMPTS) return false;
-  await db
+  // Claiming the attempt in the same statement that checks it keeps two senders from both passing the check.
+  const [order] = await db
     .update(storeOrders)
     .set({ notifyAttempts: sql`${storeOrders.notifyAttempts} + 1` })
-    .where(eq(storeOrders.id, order.id));
+    .where(and(eq(storeOrders.id, orderId), isNull(storeOrders.notifiedAt), lt(storeOrders.notifyAttempts, NOTIFY_ATTEMPTS)))
+    .returning();
+  if (!order) return false;
   const sent = await sendMailWithin(
     {
       to: STORE_ORDERS_EMAIL,
@@ -421,7 +441,8 @@ export async function storeHousekeeping(origin: string): Promise<{ notified: num
   const pending = await db
     .select({ id: storeOrders.id })
     .from(storeOrders)
-    .where(and(isNull(storeOrders.notifiedAt), lt(storeOrders.notifyAttempts, NOTIFY_ATTEMPTS)))
+    // The request itself sends the first notice; a minute of margin keeps the cron from sending it again meanwhile.
+    .where(and(isNull(storeOrders.notifiedAt), lt(storeOrders.notifyAttempts, NOTIFY_ATTEMPTS), lt(storeOrders.createdAt, new Date(Date.now() - 60_000))))
     .limit(20);
   let notified = 0;
   for (const { id } of pending) if (await notifyTeam(id, origin)) notified++;
@@ -452,7 +473,7 @@ export function readQueueFilters(params: URLSearchParams): QueueFilters {
     return ISO_DATE.test(value) ? value : null;
   };
   return {
-    status: status === "open" || (status !== null && status in STATUS_LABEL) ? (status as OrderStatus | "open") : null,
+    status: status === "open" || (status !== null && Object.hasOwn(STATUS_LABEL, status)) ? (status as OrderStatus | "open") : null,
     from: date("de"),
     to: date("ate"),
     partner: params.get("parceiro")?.slice(0, 80) || null,

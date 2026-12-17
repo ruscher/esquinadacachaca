@@ -9,7 +9,6 @@ export const GET: APIRoute = ({ site, url }) => {
     "Disallow: /pedido/",
     "Disallow: /newsletter/",
     "Disallow: /loja",
-    "Disallow: /avisos/",
     "",
     `Sitemap: ${new URL("/sitemap.xml", origin).href}`,
     "",

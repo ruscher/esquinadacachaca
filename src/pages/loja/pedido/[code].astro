@@ -2,21 +2,19 @@
 import StoreBar from "../../../components/store/StoreBar.astro";
 import Base from "../../../layouts/Base.astro";
 import { formatDateTime, formatMoney } from "../../../lib/format";
-import { changeStatus, OPEN_STATUSES, orderForVisitor, STATUS_LABEL, TransitionRefused } from "../../../lib/store-orders";
+import { changeStatus, OPEN_STATUSES, orderForVisitor, rememberOrderLink, STATUS_LABEL, TransitionRefused } from "../../../lib/store-orders";
 
 const code = Astro.params.code ?? "";
-const cookieName = `loja_pedido_${code}`;
-const secure = Astro.url.protocol === "https:";
 // A link from the e-mail carries the token once; it moves into a cookie scoped to this page and leaves the URL.
 const linkToken = Astro.url.searchParams.get("t");
 if (linkToken) {
   const found = await orderForVisitor(code, linkToken);
   if (found) {
-    Astro.cookies.set(cookieName, linkToken, { path: `/loja/pedido/${code}`, httpOnly: true, secure, sameSite: "lax", maxAge: 180 * 86_400 });
+    rememberOrderLink(Astro.cookies, code, linkToken, Astro.url.protocol === "https:");
     return Astro.redirect(`/loja/pedido/${code}`, 303);
   }
 }
-const token = Astro.cookies.get(cookieName)?.value ?? "";
+const token = Astro.cookies.get(`loja_pedido_${code}`)?.value ?? "";
 let found = await orderForVisitor(code, token);
 let problem: string | null = null;
 if (found && Astro.request.method === "POST") {

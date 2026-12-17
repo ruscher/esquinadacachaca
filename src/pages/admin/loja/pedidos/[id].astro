@@ -8,7 +8,7 @@ import Admin from "../../../../layouts/Admin.astro";
 import { flashFrom, guard, isUuid, redirectWithFlash } from "../../../../lib/admin";
 import { audit } from "../../../../lib/audit";
 import { brasiliaDate, centsToInput, formatMoney, formatShortDateTime, parseMoney } from "../../../../lib/format";
-import { changeStatus, expireQuotes, type OrderStatus, quoteValidityDays, STATUS_LABEL, TransitionRefused } from "../../../../lib/store-orders";
+import { changeStatus, expireQuotes, OPEN_STATUSES, type OrderStatus, quoteValidityDays, STATUS_LABEL, TransitionRefused } from "../../../../lib/store-orders";
 
 const user = guard(Astro, "store");
 if (user instanceof Response) return user;
@@ -99,8 +99,8 @@ const suggestedGoods = items.every((item) => item.unitPriceCents !== null)
   ? items.reduce((sum, item) => sum + (item.unitPriceCents ?? 0) * item.quantity, 0)
   : null;
 const validity = await quoteValidityDays();
-const canQuote = ["received", "reviewing", "awaiting_info", "quoted"].includes(order.status);
-const isOpen = ["received", "reviewing", "awaiting_info", "quoted", "accepted"].includes(order.status);
+const canQuote = OPEN_STATUSES.includes(order.status);
+const isOpen = canQuote || order.status === "accepted";
 const address = order.address;
 ---
 

@@ -64,18 +64,19 @@ if (Astro.request.method === "POST") {
       const { price, blocked, active, ...rest } = result.data;
       const row = { ...rest, priceCents: price, blocked: Boolean(blocked), active: Boolean(active) };
       if (isUuid(rateId)) {
+        const before = await db.query.shippingRates.findFirst({ where: eq(shippingRates.id, rateId) });
         await db.update(shippingRates).set(row).where(eq(shippingRates.id, rateId));
-        await audit(Astro, "shipping_rate.update", "shipping_rate", rateId);
+        await audit(Astro, "shipping_rate.update", "shipping_rate", rateId, { before, after: row });
         return redirectWithFlash("/admin/loja/frete", "salvo");
       }
       const [created] = await db.insert(shippingRates).values(row).returning({ id: shippingRates.id });
-      await audit(Astro, "shipping_rate.create", "shipping_rate", created?.id ?? null);
+      await audit(Astro, "shipping_rate.create", "shipping_rate", created?.id ?? null, { after: row });
       return redirectWithFlash("/admin/loja/frete", "criado");
     }
     problem = `Corrija a faixa: ${Object.values(result.errors).join("; ")}`;
   } else if (intent === "delete" && isUuid(rateId) && form.get("confirm") === "on") {
-    await db.delete(shippingRates).where(eq(shippingRates.id, rateId));
-    await audit(Astro, "shipping_rate.delete", "shipping_rate", rateId);
+    const [removed] = await db.delete(shippingRates).where(eq(shippingRates.id, rateId)).returning();
+    await audit(Astro, "shipping_rate.delete", "shipping_rate", rateId, { before: removed });
     return redirectWithFlash("/admin/loja/frete", "removido");
   }
   Astro.response.status = 422;

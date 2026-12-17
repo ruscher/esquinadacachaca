@@ -20,7 +20,7 @@ Prévia com a loja aberta: `PREVIEW_AGE_PROVIDER=simulator docker compose --prof
 | ------------------------------------------------ | ------------------------------------------- |
 | `pnpm lint` (Biome)                              | sem erros                                   |
 | `pnpm check` (astro check)                       | 0 erros, 0 avisos                           |
-| `pnpm test`                                      | 117 de 117                                  |
+| `pnpm test`                                      | 124 de 124                                  |
 | Playwright: chromium, celular (Pixel 7), firefox | 66 de 66                                    |
 | Playwright: WebKit                               | não executado (falta `libicu74` no sistema) |
 | axe WCAG 2.2 AA nas telas da loja                | sem violações (chromium e firefox)          |
@@ -38,6 +38,10 @@ Prévia com a loja aberta: `PREVIEW_AGE_PROVIDER=simulator docker compose --prof
 | Dois orçamentos disputando a última garrafa: uma reserva                                                                                         | `store-orders.test.ts`       |
 | Cancelamento em dobro e expiração: reserva devolvida uma vez                                                                                     | `store-orders.test.ts`       |
 | Orçamento vencido expira e não pode ser aceito                                                                                                   | `store-orders.test.ts`       |
+| Orçamento renovado depois da leitura da expiração não expira; interesse confirmado também vence e libera a reserva                               | `store-orders.test.ts`       |
+| Aprovação de preço recusada se o preço da loja ou o de referência mudou desde a prévia                                                           | `store-orders.test.ts`       |
+| Parceiro oculto: carrinho antigo não envia seus rótulos; aviso de reposição recusado enquanto o rótulo aparece indisponível                      | `store-orders.test.ts`       |
+| Link pessoal aberto antes da verificação de idade: o token sai da URL e o pedido abre depois da verificação                                      | e2e                          |
 | Maioridade: ausente, forjada, de outro site, de outro estado, vencida, reutilizada, menor de idade                                               | `store-orders.test.ts` e e2e |
 | Protocolo sem o token pessoal não abre o pedido                                                                                                  | `store-orders.test.ts` e e2e |
 | Painel: aprovar preço, contar estoque, orçar com reserva, cancelar e liberar; todas as telas da loja carregam                                    | e2e                          |
@@ -67,6 +71,12 @@ As telas foram capturadas em 360, 390, 768, 1366 e 1920 px, sem rolagem horizont
 - Contraste da nota "Selecionado" no volume escolhido (4,4:1): passou para o verde-escuro.
 - No celular, os botões do carrinho se sobrepunham e o botão fixo de adicionar cobria o próprio formulário.
 - Carrinhos abandonados e verificações vencidas nunca eram apagados.
+- A expiração automática podia vencer um orçamento renovado no mesmo instante; um interesse confirmado segurava a reserva para sempre.
+- O link pessoal aberto sem verificação de idade levava o token para a URL da verificação.
+- Os links dos e-mails usavam o endereço do pedido HTTP em vez do endereço configurado do site.
+- Avisos de reposição podiam sair para um rótulo ainda indisponível, e a linha do inscrito ficava guardada depois do aviso.
+- A aprovação de preços não percebia um preço da loja alterado por outra pessoa durante a prévia.
+- Valores em reais sem teto podiam estourar o inteiro do banco.
 
 ## Desempenho (laboratório)
 

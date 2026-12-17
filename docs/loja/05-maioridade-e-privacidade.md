@@ -30,15 +30,15 @@ O envio exige o aceite de que a retirada ou o recebimento será feito por maior 
 
 ## Dados pessoais
 
-| Dado                         | Onde                        | Por quê                                               | Retenção                                |
-| ---------------------------- | --------------------------- | ----------------------------------------------------- | --------------------------------------- |
-| Nome, e-mail ou telefone     | `store_orders`              | Responder à solicitação                               | **a definir** (sem regra automática)    |
-| Endereço e CEP               | `store_orders` (só entrega) | Orçar e fazer a entrega                               | **a definir**                           |
-| Observação do cliente        | `store_orders`              | Atendimento                                           | **a definir**                           |
-| Consentimento de novidades   | `store_orders` (sim ou não) | Saber se pode enviar novidades                        | junto com o pedido                      |
-| E-mail do aviso de reposição | `restock_alerts`            | Avisar a volta do rótulo, com versão do consentimento | até o aviso ou o cancelamento pelo link |
-| Carrinho                     | `store_carts`               | Lembrar os itens                                      | apagado após 30 dias sem uso            |
-| Resultado da verificação     | `age_verifications`         | Provar a maioridade sem guardar documento             | apagado ao vencer (7 dias)              |
+| Dado                         | Onde                        | Por quê                                               | Retenção                                     |
+| ---------------------------- | --------------------------- | ----------------------------------------------------- | -------------------------------------------- |
+| Nome, e-mail ou telefone     | `store_orders`              | Responder à solicitação                               | **a definir** (sem regra automática)         |
+| Endereço e CEP               | `store_orders` (só entrega) | Orçar e fazer a entrega                               | **a definir**                                |
+| Observação do cliente        | `store_orders`              | Atendimento                                           | **a definir**                                |
+| Consentimento de novidades   | `store_orders` (sim ou não) | Saber se pode enviar novidades                        | junto com o pedido                           |
+| E-mail do aviso de reposição | `restock_alerts`            | Avisar a volta do rótulo, com versão do consentimento | até o aviso; antes dele, pedido pelo Contato |
+| Carrinho                     | `store_carts`               | Lembrar os itens                                      | apagado após 30 dias sem uso                 |
+| Resultado da verificação     | `age_verifications`         | Provar a maioridade sem guardar documento             | apagado ao vencer (7 dias)                   |
 
 Não pedimos CPF nesta fase. O CSV de pedidos não leva dados de contato, e a auditoria registra ações e valores, nunca dados pessoais.
 
@@ -46,7 +46,7 @@ Não pedimos CPF nesta fase. O CSV de pedidos não leva dados de contato, e a au
 
 ## Proteções da área
 
-- Acompanhamento do pedido: o protocolo sozinho não abre nada. O link pessoal leva um token aleatório. O banco guarda só o hash dele. Na primeira visita o token sai da URL e vai para um cookie `HttpOnly` limitado ao caminho daquele pedido.
+- Acompanhamento do pedido: o protocolo sozinho não abre nada. O link pessoal leva um token aleatório. O banco guarda só o hash dele. Na primeira visita o token sai da URL e vai para um cookie `HttpOnly` limitado ao caminho daquele pedido, também quando a visita passa antes pela verificação de idade.
 - `/loja` inteira: `Cache-Control: no-store`, `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`, fora do sitemap e bloqueada no `robots.txt`. O cache de rotas do Astro fica desligado.
 - Formulários: proteção de origem do Astro (CSRF); honeypot e limite de tentativas no envio do pedido; limite de tentativas no aviso de reposição; validação no servidor com Zod.
 - Painel: 2FA, permissões `store` e `prices` verificadas no servidor em cada página, auditoria de cada ação.

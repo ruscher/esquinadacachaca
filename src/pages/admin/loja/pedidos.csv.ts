@@ -19,7 +19,7 @@ export const GET: APIRoute = async (context) => {
       "Recebido em",
       "Recebimento",
       "CEP",
-      "Itens sem preço",
+      "Itens a confirmar",
       "Subtotal conhecido",
       "Frete",
       "Total",

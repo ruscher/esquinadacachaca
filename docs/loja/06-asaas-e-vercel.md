@@ -4,7 +4,7 @@
 
 A loja só conhece o modo `request_only`: cada envio é uma solicitação sem cobrança. O código da loja não importa o cliente do Asaas, e `store_orders` não aceita situação de pagamento diferente de `not_started`. A chave do Asaas usada por cursos e Clube não tem efeito sobre a loja. A suíte ponta a ponta roda com a chave definida e confirma que a jornada inteira da loja faz zero chamadas ao gateway.
 
-`STORE_CHECKOUT_MODE` fica registrada no ambiente, mas hoje qualquer valor, ou a ausência dela, mantém `request_only`. Os modos `sandbox` e `live` **não foram construídos**.
+Não há variável de modo de cobrança: sem código de pagamento na loja, nenhum valor de ambiente poderia ligá-lo. `STORE_CHECKOUT_MODE` entra junto com a fase paga, com `request_only` como valor para ausência ou valor inválido. Os modos `sandbox` e `live` **não foram construídos**.
 
 ## Caminho para a fase paga (não iniciado)
 
@@ -32,11 +32,10 @@ Nada disso foi feito nesta etapa.
 
 Só nomes; os valores ficam na Vercel (variáveis sensíveis) ou no `.env` local, fora do repositório.
 
-| Variável                    | Valor em produção nesta fase                                | Efeito                                             |
-| --------------------------- | ----------------------------------------------------------- | -------------------------------------------------- |
-| `AGE_VERIFICATION_PROVIDER` | ausente até haver provedor contratado                       | Sem provedor a loja fica fechada                   |
-| `STORE_ORDERS_EMAIL`        | endereço da equipe, confirmado antes do primeiro envio real | Aviso de novo pedido (exige SMTP)                  |
-| `STORE_CHECKOUT_MODE`       | `request_only`                                              | Documental nesta fase; nenhum valor liga cobranças |
+| Variável                    | Valor em produção nesta fase                                | Efeito                            |
+| --------------------------- | ----------------------------------------------------------- | --------------------------------- |
+| `AGE_VERIFICATION_PROVIDER` | ausente até haver provedor contratado                       | Sem provedor a loja fica fechada  |
+| `STORE_ORDERS_EMAIL`        | endereço da equipe, confirmado antes do primeiro envio real | Aviso de novo pedido (exige SMTP) |
 
 O endereço previsto para os pedidos é o da Remedin (`joao@remedincachaca.com`). Confirme com o destinatário antes de configurar. O aviso não leva dados do cliente: só o protocolo, a modalidade, o subtotal ou as pendências e o link do painel.
 

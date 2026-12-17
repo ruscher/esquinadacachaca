@@ -1,5 +1,5 @@
 ---
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import StoreTabs from "../../../../components/admin/StoreTabs.astro";
 import { db } from "../../../../db";
 import { partners, restockAlerts, storeProducts, storeVariants } from "../../../../db/schema";
@@ -17,11 +17,7 @@ const [products, variants, waiting] = await Promise.all([
     .innerJoin(partners, eq(partners.id, storeProducts.partnerId))
     .orderBy(asc(storeProducts.sortOrder), asc(storeProducts.name)),
   db.select().from(storeVariants).orderBy(asc(storeVariants.volumeMl)),
-  db
-    .select({ variantId: restockAlerts.variantId, count: sql<number>`count(*)::int` })
-    .from(restockAlerts)
-    .where(and(isNull(restockAlerts.notifiedAt), isNull(restockAlerts.unsubscribedAt)))
-    .groupBy(restockAlerts.variantId),
+  db.select({ variantId: restockAlerts.variantId, count: sql<number>`count(*)::int` }).from(restockAlerts).groupBy(restockAlerts.variantId),
 ]);
 const waitingOf = new Map(waiting.map((row) => [row.variantId, row.count]));
 const free = (variant: (typeof variants)[number]) => (variant.onHand === null ? null : variant.onHand - variant.reserved);

@@ -176,7 +176,6 @@ async function importInto(db: Database, catalog: Catalog): Promise<ImportReport>
           sourceAvailable: entry.sourceAvailable,
           sourceUrl: entry.sourceUrl,
           sourceCheckedAt: catalog.collectedAt,
-          ...(product.photoId ? {} : { photoId: photo }),
         })
         .where(eq(storeProducts.id, product.id));
     }

@@ -1,6 +1,7 @@
 import { defineMiddleware } from "astro:middleware";
 import { passedAgeCheck } from "./lib/age-gate";
 import { can, readSession } from "./lib/auth";
+import { orderForVisitor, rememberOrderLink } from "./lib/store-orders";
 
 // Admin routes reachable without a full session (sign-in and password reset).
 const PUBLIC_ADMIN_ROUTES = new Set(["/admin/entrar", "/admin/recuperar-senha", "/admin/redefinir-senha"]);
@@ -40,7 +41,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (context.cache.enabled) context.cache.set(false);
     context.locals.ageCheck = AGE_ROUTES.has(pattern) ? null : await passedAgeCheck(context.cookies);
     if (!AGE_ROUTES.has(pattern) && !context.locals.ageCheck) {
-      return context.redirect(`/loja/idade?voltar=${encodeURIComponent(context.url.pathname + context.url.search)}`, 303);
+      let back = context.url.pathname + context.url.search;
+      // An order link from the e-mail carries its access token; it moves into the cookie here so the age check never sees it.
+      const linkToken = context.url.searchParams.get("t");
+      if (pattern === "/loja/pedido/[code]" && linkToken) {
+        const code = context.params.code ?? "";
+        if (await orderForVisitor(code, linkToken)) rememberOrderLink(context.cookies, code, linkToken, context.url.protocol === "https:");
+        back = context.url.pathname;
+      }
+      return context.redirect(`/loja/idade?voltar=${encodeURIComponent(back)}`, 303);
     }
   }
 

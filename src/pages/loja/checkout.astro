@@ -7,7 +7,16 @@ import { formValues, isBot } from "../../lib/forms";
 import { allowHit } from "../../lib/rate-limit";
 import { getSetting } from "../../lib/settings";
 import { clearCart, readCart } from "../../lib/store";
-import { buildReview, confirmToCustomer, normalizePostalCode, notifyTeam, type Review, requestSchema, submitRequest } from "../../lib/store-orders";
+import {
+  buildReview,
+  confirmToCustomer,
+  normalizePostalCode,
+  notifyTeam,
+  type Review,
+  rememberOrderLink,
+  requestSchema,
+  submitRequest,
+} from "../../lib/store-orders";
 
 const store = await getSetting("store");
 const age = Astro.locals.ageCheck;
@@ -45,18 +54,13 @@ if (Astro.request.method === "POST") {
       const result = await submitRequest(parsed.data, items, age);
       if (result.kind === "created" || result.kind === "repeated") {
         await clearCart(Astro.cookies);
-        const secure = Astro.url.protocol === "https:";
-        Astro.cookies.set(`loja_pedido_${result.code}`, result.token, {
-          path: `/loja/pedido/${result.code}`,
-          httpOnly: true,
-          secure,
-          sameSite: "lax",
-          maxAge: 180 * 86_400,
-        });
+        rememberOrderLink(Astro.cookies, result.code, result.token, Astro.url.protocol === "https:");
         if (result.kind === "created") {
-          const link = new URL(`/loja/pedido/${result.code}?t=${result.token}`, Astro.url).toString();
+          // E-mail links use the configured site, never the Host header of this request.
+          const siteOrigin = (Astro.site ?? Astro.url).origin;
+          const link = new URL(`/loja/pedido/${result.code}?t=${result.token}`, siteOrigin).toString();
           const order = { code: result.code, contactEmail: parsed.data.email || null, contactName: parsed.data.name };
-          await Promise.all([notifyTeam(result.orderId, Astro.url.origin), confirmToCustomer(order, link)]);
+          await Promise.all([notifyTeam(result.orderId, siteOrigin), confirmToCustomer(order, link)]);
         }
         return Astro.redirect(`/loja/pedido/${result.code}?novo=1`, 303);
       }

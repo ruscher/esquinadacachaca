@@ -15,9 +15,6 @@ CREATE TABLE "restock_alerts" (
 	"variant_id" uuid NOT NULL,
 	"email" text NOT NULL,
 	"consent_version" text NOT NULL,
-	"token_hash" text NOT NULL,
-	"notified_at" timestamp with time zone,
-	"unsubscribed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint

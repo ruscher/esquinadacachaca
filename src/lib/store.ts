@@ -30,7 +30,7 @@ export type Offer = { state: "unavailable" | "quote" | "ready"; free: number | n
 export function offerOf(product: Pick<Product, "published">, variant: Variant): Offer {
   const free = variant.onHand === null ? null : variant.onHand - variant.reserved;
   const counted = free !== null && free > 0;
-  if (!product.published || !variant.sellable || free === 0 || (free !== null && free < 0)) return { state: "unavailable", free };
+  if (!product.published || !variant.sellable || (free !== null && free <= 0)) return { state: "unavailable", free };
   if (variant.sourceAvailable === false && !counted) return { state: "unavailable", free };
   return { state: variant.priceCents !== null && counted ? "ready" : "quote", free };
 }
@@ -148,7 +148,6 @@ export function setQuantity(items: CartItem[], variantId: string, quantity: numb
   return items.map((item) => (item.variantId === variantId ? { ...item, quantity: Math.min(MAX_QUANTITY, quantity) } : item));
 }
 
-/** Prices the cart from the database as it is now. Lines of SKUs that no longer exist are dropped. */
 /** Carts whose cookie has expired can never be read again. */
 export async function purgeStaleCarts(now = new Date()): Promise<number> {
   const removed = await db
@@ -158,15 +157,17 @@ export async function purgeStaleCarts(now = new Date()): Promise<number> {
   return removed.length;
 }
 
+/** Prices the cart from the database as it is now. Lines of SKUs that no longer exist are dropped. */
 export async function summarize(items: CartItem[]): Promise<CartSummary> {
   const ids = items.map((item) => item.variantId);
   const rows =
     ids.length === 0
       ? []
       : await db
-          .select({ variant: storeVariants, product: storeProducts })
+          .select({ variant: storeVariants, product: storeProducts, partnerPublished: partners.published })
           .from(storeVariants)
           .innerJoin(storeProducts, eq(storeProducts.id, storeVariants.productId))
+          .innerJoin(partners, eq(partners.id, storeProducts.partnerId))
           .where(inArray(storeVariants.id, ids));
   const byId = new Map(rows.map((row) => [row.variant.id, row]));
   const pictures = await picturesById(rows.map((row) => row.product.photoId));
@@ -174,7 +175,8 @@ export async function summarize(items: CartItem[]): Promise<CartSummary> {
   for (const item of items) {
     const row = byId.get(item.variantId);
     if (!row) continue;
-    const offer = offerOf(row.product, row.variant);
+    // A hidden partner hides its labels from the cart too, not only from the catalog.
+    const offer = offerOf({ published: row.product.published && row.partnerPublished }, row.variant);
     const unitPriceCents = row.variant.priceCents;
     let problem: CartLine["problem"] = null;
     if (offer.state === "unavailable") problem = "unavailable";

@@ -596,10 +596,6 @@ export const restockAlerts = pgTable(
       .references(() => storeVariants.id, { onDelete: "cascade" }),
     email: text().notNull(),
     consentVersion: text("consent_version").notNull(),
-    // SHA-256 of the token in the unsubscribe link.
-    tokenHash: text("token_hash").notNull(),
-    notifiedAt: at("notified_at"),
-    unsubscribedAt: at("unsubscribed_at"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("restock_alerts_variant_email_idx").on(t.variantId, t.email)],
