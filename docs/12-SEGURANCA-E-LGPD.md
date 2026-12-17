@@ -29,7 +29,7 @@
 
 Cabeçalhos: CSP, HSTS (2 anos), `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Robots-Tag` e `Cache-Control: no-store` no painel.
 
-Dependências: `pnpm audit` em 06/12/2026: `cross-spawn` fixado em `^7.1.1` por override; resta `minimatch` (baixo), do empacotador de funções da Vercel, usado só no build. A versão corrigida completa 7 dias em 07/12/2026: adicionar o override `minimatch: ^11.0.10` a partir dessa data.
+Dependências: `pnpm audit` sem vulnerabilidades. Correções de dependências indiretas ficam em `overrides` no `pnpm-workspace.yaml` (`cross-spawn`, `minimatch` do empacotador de funções da Vercel e `css-what` do svgo, que o build não usa; a correção só existe na 8.x, acima da faixa `^7` declarada pelo `css-select`). Uma versão corrigida só entra depois de 7 dias publicada.
 
 ## LGPD
 

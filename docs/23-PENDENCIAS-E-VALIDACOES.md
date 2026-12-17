@@ -23,7 +23,6 @@
 
 | #   | Pendência                                                      | Quando                        |
 | --- | -------------------------------------------------------------- | ----------------------------- |
-| 15  | Override `minimatch ^11.0.10` (`cross-spawn` já corrigido)     | A partir de 07/12/2026        |
 | 16  | Testes em Safari/iOS (o WebKit do Playwright exige `libicu74`) | Em CI Ubuntu ou aparelho real |
 | 17  | Teste com leitores de tela (NVDA, VoiceOver, TalkBack)         | Antes do lançamento           |
 | 18  | Lighthouse/PageSpeed e dados de campo                          | Após publicar                 |
