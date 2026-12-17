@@ -4,7 +4,7 @@ Site e painel da Esquina da Cachaça, Centro Cultural Etílico (Brasília/DF): A
 
 ## Rodar localmente
 
-Requisitos: Node.js 24+, pnpm, Docker (PostgreSQL), Python 3 com Pillow, Inkscape e Poppler só para regenerar marca e fotos.
+Requisitos: Node.js 26+, pnpm, Docker (PostgreSQL), Python 3 com Pillow, Inkscape e Poppler só para regenerar marca e fotos.
 
 ```sh
 pnpm install

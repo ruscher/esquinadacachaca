@@ -32,7 +32,7 @@ Ver `06` (mapa), `09` (fluxos de pagamento), `19` (painel).
 
 ## 6. Tecnologias
 
-Astro 7.4, TypeScript 6 estrito, CSS com camadas, Drizzle ORM 0.45, PostgreSQL 18, Zod 4, sharp 0.35, nodemailer 10, Vercel (adaptador 11, Blob, Cron), Asaas API v3, Vitest 5, Playwright 1.65, axe-core 4.14, Biome 2.6, Python 3.14 + Pillow 13 (pipeline de fotos), Inkscape e Poppler (extração da marca).
+Astro 7.5, TypeScript 6 estrito, CSS com camadas, Drizzle ORM 0.45, PostgreSQL 18, Zod 4, sharp 0.35, nodemailer 10, Vercel (adaptador 12, Node.js 26, Blob, Cron), Asaas API v3, Vitest 5, Playwright 1.65, axe-core 4.14, Biome 2.6, Python 3.14 + Pillow 13 (pipeline de fotos), Inkscape e Poppler (extração da marca).
 
 ## 7. Estrutura
 
