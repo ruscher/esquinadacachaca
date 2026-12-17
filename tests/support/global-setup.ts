@@ -12,6 +12,8 @@ export async function resetDatabase(url: string): Promise<void> {
   const server = postgres(url.replace(/\/[^/]+$/, "/postgres"), { max: 1, onnotice: () => {} });
   await server.unsafe(`drop database if exists "${name}" with (force)`);
   await server.unsafe(`create database "${name}"`);
+  // A disposable database needs no durable commits; waiting on WAL flushes stalls tests on slow disks.
+  await server.unsafe(`alter database "${name}" set synchronous_commit = off`);
   await server.end();
   const client = postgres(url, { max: 1, onnotice: () => {} });
   await migrate(drizzle(client), { migrationsFolder: "database/migrations" });
