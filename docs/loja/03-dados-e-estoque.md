@@ -50,7 +50,11 @@ Ver `02-catalogo-remedin.md`. A importação roda em uma transação: um erro de
 
 ## Reversão
 
-A migração não tem passo de desfazer automático (Drizzle não gera). Antes de aplicá-la em produção, crie um ponto de restauração do banco (branch do Neon). Para reverter:
+As migrações não têm passo de desfazer automático (Drizzle não gera). Antes de aplicar uma delas em produção, crie um ponto de restauração do banco (branch do Neon).
+
+Para reverter `0002_store_age_by_cpf` (versão 1.3.0), restaure o ponto de restauração criado antes dela e publique a versão 1.2.0. A 1.2.0 ainda lê as tabelas da loja, então removê-las não serve aqui.
+
+Para desfazer a instalação da loja (`0001_store`, versão 1.2.0):
 
 1. Restaurar o ponto de restauração, ou
 2. Remover manualmente as tabelas da loja, os tipos `stock_reason`, `store_order_status` e `fulfillment`, a coluna `partners.slug` e a linha `0001_store` de `drizzle.__drizzle_migrations`, e publicar a versão anterior do site.
