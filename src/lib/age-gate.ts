@@ -117,12 +117,17 @@ export async function finishAgeCheck(cookies: AstroCookies, provider: AgeProvide
 
 export type AgeCheck = { provider: string; verifiedAt: Date };
 
-/** The visitor's valid age check, if any. */
+/**
+ * The visitor's valid age check, if any. Only a check by the provider configured now
+ * counts: removing the provider closes the store at once, and a simulator check written
+ * to a shared database never opens it where the simulator is off.
+ */
 export async function passedAgeCheck(cookies: AstroCookies): Promise<AgeCheck | null> {
+  const provider = ageProvider();
   const token = cookies.get(AGE_COOKIE)?.value;
-  if (!token || token.length > 100) return null;
+  if (!provider || !token || token.length > 100) return null;
   const row = await db.query.ageVerifications.findFirst({
-    where: and(eq(ageVerifications.id, sha256(token)), gt(ageVerifications.expiresAt, new Date())),
+    where: and(eq(ageVerifications.id, sha256(token)), eq(ageVerifications.provider, provider.id), gt(ageVerifications.expiresAt, new Date())),
     columns: { provider: true, verifiedAt: true },
   });
   return row ?? null;

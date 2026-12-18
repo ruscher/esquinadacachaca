@@ -3,7 +3,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, describe, expect, test } from "vitest";
 import { db } from "../../src/db";
 import { ageVerifications, partners, stockMovements, storeCarts, storeOrders, storeProducts, storeVariants } from "../../src/db/schema";
-import { AgeCheckRefused, finishAgeCheck, passedAgeCheck, simulator, simulatorCredential, startAgeCheck } from "../../src/lib/age-gate";
+import { AgeCheckRefused, ageProvider, finishAgeCheck, passedAgeCheck, simulator, simulatorCredential, startAgeCheck } from "../../src/lib/age-gate";
 import { sha256 } from "../../src/lib/crypto";
 import { RestockRefused, sendRestockAlerts, subscribeRestock } from "../../src/lib/restock";
 import { summarize } from "../../src/lib/store";
@@ -339,6 +339,19 @@ describe("age check", () => {
     replay.set("loja_idade_estado", JSON.stringify({ state, returnTo: "/loja" }));
     await expect(finishAgeCheck(replay, simulator, ORIGIN, once)).rejects.toBeInstanceOf(AgeCheckRefused);
     expect(await passedAgeCheck(replay)).toBeNull();
+  });
+
+  test("on Vercel the simulator is off and its checks open nothing", async () => {
+    const { cookies, state } = started();
+    await finishAgeCheck(cookies, simulator, ORIGIN, credential(simulatorCredential(state, ORIGIN.origin, true)));
+    process.env.VERCEL = "1";
+    try {
+      expect(ageProvider()).toBeNull();
+      expect(await passedAgeCheck(cookies)).toBeNull();
+    } finally {
+      delete process.env.VERCEL;
+    }
+    expect(await passedAgeCheck(cookies)).toMatchObject({ provider: "simulator" });
   });
 
   test("an expired check no longer opens the store", async () => {

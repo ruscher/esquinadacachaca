@@ -51,20 +51,23 @@ export async function sendRestockAlerts(variantId: string, origin: string): Prom
     // Deleting first claims the row, so a second click or a slow send never mails anyone twice.
     const [alert] = await db.delete(restockAlerts).where(eq(restockAlerts.id, id)).returning();
     if (!alert) continue;
-    const delivered = await sendMailWithin(
-      {
-        to: alert.email,
-        subject: `${row.name} ${variant.volumeMl} mL voltou à loja`,
-        paragraphs: [
-          `O rótulo ${row.name} (${variant.volumeMl} mL) que você pediu para acompanhar está disponível de novo na loja da Esquina da Cachaça.`,
-          "Este foi o único aviso: sua inscrição foi encerrada.",
-        ],
-        action: { label: "Ver o rótulo", url: new URL(`/loja/produto/${row.slug}`, origin).toString() },
-      },
-      4000,
-    );
-    // A send that outlived the wait may still arrive, so the subscription stays closed either way.
-    if (delivered) sent++;
+    const message = {
+      to: alert.email,
+      subject: `${row.name} ${variant.volumeMl} mL voltou à loja`,
+      paragraphs: [
+        `O rótulo ${row.name} (${variant.volumeMl} mL) que você pediu para acompanhar está disponível de novo na loja da Esquina da Cachaça.`,
+        "Este foi o único aviso: sua inscrição foi encerrada.",
+      ],
+      action: { label: "Ver o rótulo", url: new URL(`/loja/produto/${row.slug}`, origin).toString() },
+    };
+    try {
+      // A send that outlived the wait may still arrive, so the subscription stays closed either way.
+      if (await sendMailWithin(message, 4000)) sent++;
+    } catch (error) {
+      // The mail server refused it: nothing went out, so the person keeps waiting for the notice.
+      console.error(`Restock e-mail failed for ${variant.sku}: ${(error as Error).message}`);
+      await db.insert(restockAlerts).values(alert).onConflictDoNothing();
+    }
   }
   return sent;
 }

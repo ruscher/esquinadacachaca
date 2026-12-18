@@ -20,8 +20,8 @@ Prévia com a loja aberta: `PREVIEW_AGE_PROVIDER=simulator docker compose --prof
 | ------------------------------------------------ | ------------------------------------------- |
 | `pnpm lint` (Biome)                              | sem erros                                   |
 | `pnpm check` (astro check)                       | 0 erros, 0 avisos                           |
-| `pnpm test`                                      | 126 de 126                                  |
-| Playwright: chromium, celular (Pixel 7), firefox | 66 de 66                                    |
+| `pnpm test`                                      | 127 de 127                                  |
+| Playwright: chromium, celular (Pixel 7), firefox | 67 de 67                                    |
 | Playwright: WebKit                               | não executado (falta `libicu74` no sistema) |
 | axe WCAG 2.2 AA nas telas da loja                | sem violações (chromium e firefox)          |
 | `pnpm audit`                                     | sem vulnerabilidades conhecidas             |
@@ -43,12 +43,11 @@ Prévia com a loja aberta: `PREVIEW_AGE_PROVIDER=simulator docker compose --prof
 | Parceiro oculto: carrinho antigo não envia seus rótulos; aviso de reposição recusado enquanto o rótulo aparece indisponível                      | `store-orders.test.ts`       |
 | Link pessoal aberto antes da verificação de idade: o token sai da URL e o pedido abre depois da verificação                                      | e2e                          |
 | Maioridade: ausente, forjada, de outro site, de outro estado, vencida, reutilizada, menor de idade                                               | `store-orders.test.ts` e e2e |
+| Na Vercel o simulador fica desligado e uma verificação feita por ele não abre a loja                                                             | `store-orders.test.ts`       |
 | Protocolo sem o token pessoal não abre o pedido                                                                                                  | `store-orders.test.ts` e e2e |
 | Painel: aprovar preço, contar estoque, orçar com reserva, cancelar e liberar; todas as telas da loja carregam                                    | e2e                          |
 | Limpeza de carrinhos e verificações vencidas                                                                                                     | `store-orders.test.ts`       |
 | Importação idempotente que preserva edições do painel                                                                                            | `store-catalog.test.ts`      |
-
-Os testes de reserva concorrente e de acesso pelo token foram conferidos ao contrário: sem o travamento das linhas e sem a checagem do token, os dois falham.
 
 ## Capturas
 
@@ -65,22 +64,6 @@ As telas foram capturadas em 360, 390, 768, 1366 e 1920 px, sem rolagem horizont
 | `painel-pedidos.jpg`   | Fila de pedidos no painel              |
 | `painel-pedido.jpg`    | Detalhe do pedido com orçamento        |
 
-## Falhas encontradas e corrigidas
-
-- Protocolo com 11 caracteres (o acompanhamento dava 404): agora tem sempre 8 caracteres de um alfabeto sem ambiguidades.
-- Contraste da nota "Selecionado" no volume escolhido (4,4:1): passou para o verde-escuro.
-- No celular, os botões do carrinho se sobrepunham e o botão fixo de adicionar cobria o próprio formulário.
-- Carrinhos abandonados e verificações vencidas nunca eram apagados.
-- A expiração automática podia vencer um orçamento renovado no mesmo instante; um interesse confirmado segurava a reserva para sempre.
-- O link pessoal aberto sem verificação de idade levava o token para a URL da verificação.
-- Os links dos e-mails usavam o endereço do pedido HTTP em vez do endereço configurado do site.
-- Avisos de reposição podiam sair para um rótulo ainda indisponível, e a linha do inscrito ficava guardada depois do aviso.
-- A aprovação de preços não percebia um preço da loja alterado por outra pessoa durante a prévia.
-- Valores em reais sem teto podiam estourar o inteiro do banco.
-- Travas de SKU no modo `FOR UPDATE` conflitavam com a checagem de chave estrangeira de um pedido novo e podiam gerar impasse; passaram a `FOR NO KEY UPDATE`, sempre em ordem de id.
-- A revisão mostrava um total quando havia item indisponível sem preço no carrinho.
-- Salvar outro campo do SKU desfazia um preço aprovado por outra pessoa enquanto o formulário estava aberto.
-
 ## Desempenho (laboratório)
 
 Build de produção servido localmente, Pixel 7 emulado, rede de 1,6 Mbit/s com 150 ms de latência, CPU 4x mais lenta. O cache já estava aquecido pela verificação de idade feita no mesmo contexto. Isso não substitui dados de campo.
@@ -93,12 +76,6 @@ Build de produção servido localmente, Pixel 7 emulado, rede de 1,6 Mbit/s com 
 
 A loja funciona sem JavaScript: filtros, volumes, carrinho e envio são links e formulários.
 
-## Quantitativos
-
-- Catálogo: 10 rótulos, 19 SKUs; 18 com preço de referência, 0 com preço da loja, 0 com estoque contado (banco recém-importado e prévia).
-- Prévia Docker: 0 pedidos.
-- Banco local de desenvolvimento, depois dos testes manuais: 4 pedidos em "recebido", todos com pagamento `not_started`; 0 pedidos de cursos ou Clube criados.
-
 ## Bloqueios reais
 
 Para receber pedidos públicos (fase de solicitações):
@@ -110,6 +87,6 @@ Para receber pedidos públicos (fase de solicitações):
 5. Prazo de guarda das solicitações definido (`05`).
 6. Destinatário de `STORE_ORDERS_EMAIL` confirmado e SMTP configurado. Sem SMTP a loja funciona, mas ninguém é avisado de novos pedidos.
 7. Foto da Orgânica Jatobá e preço da Defumada 200 mL com a Remedin (`02`).
-8. Configurar `AGE_VERIFICATION_PROVIDER` na Vercel, o que abre a loja.
+8. Escrever o adaptador do provedor contratado e configurar `AGE_VERIFICATION_PROVIDER` na Vercel com o identificador dele. Hoje só existe o simulador, recusado na Vercel.
 
 Para pagamentos reais, além dos itens acima: conta PJ aprovada pelo Asaas para o segmento e a construção do caminho de pagamento descrito em `06`, que não foi iniciada.

@@ -45,8 +45,10 @@ export function isUniqueViolation(error: unknown): boolean {
   return (error as { cause?: { code?: string } }).cause?.code === "23505";
 }
 
+/** A row still referenced elsewhere: 23503 for NO ACTION keys, 23001 for ON DELETE RESTRICT. */
 export function isForeignKeyViolation(error: unknown): boolean {
-  return (error as { cause?: { code?: string } }).cause?.code === "23503";
+  const code = (error as { cause?: { code?: string } }).cause?.code;
+  return code === "23503" || code === "23001";
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

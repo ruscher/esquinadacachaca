@@ -154,6 +154,21 @@ test("an adult sends a request without payment and the team answers it", async (
   expect(await gatewayCalls(team)).toBe(callsBefore);
 });
 
+test("a partner with store labels is hidden, not deleted", async ({ browser }) => {
+  const team = await (await browser.newContext()).newPage();
+  await signIn(team, sql, admin);
+  const [remedin] = await sql<{ id: string }[]>`select id from partners where slug = 'cachaca-remedin'`;
+  await team.goto(`/admin/parceiros/${remedin?.id}`);
+  await team.getByLabel(/Confirmo a remoção definitiva/).check();
+  const response = await Promise.all([
+    team.waitForResponse((reply) => reply.request().method() === "POST"),
+    team.getByRole("button", { name: "Remover" }).click(),
+  ]);
+  expect(response[0].status()).toBe(409);
+  await expect(team.getByRole("alert")).toContainText("não pode ser removido");
+  expect(await sql`select 1 from partners where id = ${remedin?.id ?? ""}`).toHaveLength(1);
+});
+
 async function axeViolations(page: Page): Promise<string[]> {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   return results.violations.map((violation) => `${page.url()} ${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`);

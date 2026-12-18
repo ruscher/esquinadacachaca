@@ -612,7 +612,7 @@ export const shippingRates = pgTable(
     maxWeightG: integer("max_weight_g").notNull(),
     priceCents: integer("price_cents").notNull(),
     businessDays: integer("business_days").notNull(),
-    // A route the store refuses to deliver to; a request there falls back to pickup.
+    // A route the store refuses to deliver to; the customer must switch to pickup to send the request.
     blocked: boolean().notNull().default(false),
     active: boolean().notNull().default(true),
     updatedAt: updatedAt(),

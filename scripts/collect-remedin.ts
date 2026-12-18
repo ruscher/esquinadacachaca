@@ -6,9 +6,10 @@
 // Usage: node scripts/collect-remedin.ts [--photos ../Fotos/loja/remedin]
 // The report lists differences for a person to review; this script never edits the catalog.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { type Catalog, readCatalog } from "../database/store-catalog.ts";
 
 const HOST = "remedincachaca.com.br";
 const LISTING = `https://${HOST}/produtos`;
@@ -30,16 +31,6 @@ const partnerProduct = z.object({
   variants: z.array(partnerVariant),
 });
 type PartnerProduct = z.infer<typeof partnerProduct>;
-
-const catalogSchema = z.object({
-  products: z.array(
-    z.object({
-      externalId: z.string(),
-      sourceAvailable: z.boolean(),
-      variants: z.array(z.object({ sku: z.string(), volumeMl: z.number().int(), partnerPriceCents: z.number().int().nullable() })),
-    }),
-  ),
-});
 
 /** Fetches one URL on the partner's host, refusing redirects, other hosts and oversized bodies. */
 async function fetchPartner(url: URL, limit: number): Promise<Response & { bytes: Uint8Array }> {
@@ -82,7 +73,7 @@ function objectAt(text: string, start: number): string {
   throw new Error("Unterminated product record in the listing payload");
 }
 
-function compare(catalog: z.infer<typeof catalogSchema>, live: PartnerProduct[]): string[] {
+function compare(catalog: Catalog, live: PartnerProduct[]): string[] {
   const lines: string[] = [];
   const known = new Map(catalog.products.map((product) => [product.externalId, product]));
   for (const product of live) {
@@ -134,7 +125,7 @@ function matchesMagic(bytes: Uint8Array, extension: string): boolean {
   return bytes[0] === 0xff && bytes[1] === 0xd8;
 }
 
-const catalog = catalogSchema.parse(JSON.parse(await readFile(new URL("../catalog/remedin.json", import.meta.url), "utf8")));
+const catalog = await readCatalog(new URL("../catalog/remedin.json", import.meta.url));
 const listing = await fetchPartner(new URL(LISTING), PAGE_LIMIT);
 const live = listingProducts(new TextDecoder().decode(listing.bytes));
 if (live.length === 0) throw new Error("No product records found: the listing page changed shape");

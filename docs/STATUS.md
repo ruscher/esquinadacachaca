@@ -31,6 +31,6 @@ Atualizado em 18/12/2026. Versão 1.2.0.
 | [Pedidos e frete](loja/04-pedidos-e-frete.md)                   | Solicitações sem pagamento prontas; tabela de frete **vazia**              |
 | [Maioridade e privacidade](loja/05-maioridade-e-privacidade.md) | Pronto com simulador; **aguarda provedor contratado** e texto jurídico     |
 | [Asaas e Vercel](loja/06-asaas-e-vercel.md)                     | Pagamentos desligados; caminho de pagamento **não iniciado**               |
-| [Testes e entrega](loja/07-testes-e-entrega.md)                 | Lint, check, 126 testes e 66 e2e passando; prévia Docker com a loja aberta |
+| [Testes e entrega](loja/07-testes-e-entrega.md)                 | Lint, check, 127 testes e 67 e2e passando; prévia Docker com a loja aberta |
 
 Próximo passo: itens 1, 2 e 4 de `23-PENDENCIAS-E-VALIDACOES.md`. Loja: bloqueios em `loja/07-testes-e-entrega.md`.

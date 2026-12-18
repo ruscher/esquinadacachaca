@@ -52,4 +52,4 @@ O ambiente Preview da Vercel não tem banco nem segredos, de propósito. A prév
 
 ## Desligamento
 
-Para fechar a loja: remova `AGE_VERIFICATION_PROVIDER` e publique de novo. Os pedidos continuam no painel.
+Para fechar a loja: remova `AGE_VERIFICATION_PROVIDER` e publique de novo. A loja fecha na hora, inclusive para quem já tinha verificado a idade, porque só conta a verificação do provedor configurado. Os pedidos continuam no painel.

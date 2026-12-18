@@ -8,13 +8,12 @@ import { pages, partners, shippingRates, stockMovements, storeOrderEvents, store
 import { type AgeCheck, purgeExpiredAgeChecks } from "./age-gate";
 import { safeEqual, sha256 } from "./crypto";
 import { formatMoney } from "./format";
-import { mailConfigured, sendMailWithin } from "./mail";
+import { mailConfigured, trySendMailWithin } from "./mail";
 import { getSetting } from "./settings";
 import { type CartSummary, purgeStaleCarts, summarize } from "./store";
 
 /**
- * Store requests. While payments are off (the only mode built so far) a request is
- * a priced list the team confirms by hand: nothing is charged, reserved or shipped
+ * Store requests. The store takes no payment: a request is a priced list the team confirms by hand: nothing is charged, reserved or shipped
  * when it is sent. Totals are recomputed here; the browser only says what it saw,
  * as a fingerprint, so any change between review and submission asks for a new review.
  */
@@ -404,7 +403,7 @@ export async function notifyTeam(orderId: string, origin: string): Promise<boole
     .where(and(eq(storeOrders.id, orderId), isNull(storeOrders.notifiedAt), lt(storeOrders.notifyAttempts, NOTIFY_ATTEMPTS)))
     .returning();
   if (!order) return false;
-  const sent = await sendMailWithin(
+  const sent = await trySendMailWithin(
     {
       to: STORE_ORDERS_EMAIL,
       subject: `Nova solicitação da loja ${order.code}`,
@@ -416,6 +415,7 @@ export async function notifyTeam(orderId: string, origin: string): Promise<boole
       action: { label: "Abrir no painel", url: new URL(`/admin/loja/pedidos/${order.id}`, origin).toString() },
     },
     4000,
+    `Store request ${order.code} team notice`,
   );
   if (sent) await db.update(storeOrders).set({ notifiedAt: new Date() }).where(eq(storeOrders.id, order.id));
   return sent;
@@ -424,7 +424,7 @@ export async function notifyTeam(orderId: string, origin: string): Promise<boole
 /** Confirmation to the customer with their private link; sent once, right after the request. */
 export async function confirmToCustomer(order: { code: string; contactEmail: string | null; contactName: string }, link: string): Promise<boolean> {
   if (!mailConfigured() || !order.contactEmail) return false;
-  return sendMailWithin(
+  return trySendMailWithin(
     {
       to: order.contactEmail,
       subject: `Recebemos sua solicitação ${order.code}`,
@@ -436,6 +436,7 @@ export async function confirmToCustomer(order: { code: string; contactEmail: str
       action: { label: "Acompanhar pedido", url: link },
     },
     4000,
+    `Store request ${order.code} confirmation`,
   );
 }
 
