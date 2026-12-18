@@ -16,9 +16,10 @@ O domínio vigente é `esquinadacachacadf.com.br` (com "cachaca"). A loja fica e
 | -------------------------------------------------- | ---------------------------------------------------------------- |
 | Layout, `Picture.astro`, pipeline de fotos e mídia | Vitrine, ficha do rótulo, carrinho                               |
 | Autenticação, papéis, 2FA e auditoria do painel    | Permissões `store` e `prices`; toda ação da loja é auditada      |
-| Limite de tentativas, honeypot, CSP por hash       | Envio do pedido e aviso de reposição                             |
-| Envio de e-mail (opcional)                         | Aviso à equipe, confirmação ao cliente, aviso de reposição       |
+| Limite de tentativas, honeypot, CSP por hash       | Envio do pedido                                                  |
+| Envio de e-mail (opcional)                         | Aviso à equipe                                                   |
 | Configurações por documento (`settings`)           | Retirada, CEP de origem, validade do orçamento                   |
+| Validação de CPF (`src/lib/tax-id.ts`)             | Dígitos do CPF no envio do pedido                                |
 | Cron da Vercel (`/api/cron/payments`)              | Expira orçamentos vencidos e repete avisos à equipe que falharam |
 
 ## Por que a loja tem tabelas próprias
@@ -27,18 +28,18 @@ O modelo de `orders` atende cursos e Clube: exige cliente com CPF/CNPJ, forma de
 
 ## Decisões do dono
 
-- **Maioridade:** interface de provedor mais um simulador só para testes e prévia. Em produção a loja fica fechada até haver um provedor contratado (`05-maioridade-e-privacidade.md`).
+- **Maioridade:** sem provedor contratado. A equipe confere o CPF e a data de nascimento de cada pedido na Receita Federal antes do orçamento, e o documento com foto na entrega (`05-maioridade-e-privacidade.md`).
 - **Fotos:** a Remedin (João) autorizou o uso das fotos oficiais.
-- **Prévia:** a loja pode ser mostrada na prévia Docker com o simulador, sem pagamento e com banco local. Publicar em produção depende de nova autorização do dono.
+- **Prévia:** a loja pode ser mostrada na prévia Docker, sem pagamento e com banco local.
+- **E-mail:** Email Sending da Cloudflare no plano gratuito, só para a equipe; o cliente não recebe e-mail (`06-asaas-e-vercel.md`).
 
 ## Riscos
 
-| Risco                             | Como está tratado                                                                                                   |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Venda a menor de idade            | Toda rota da loja exige verificação por provedor; sem provedor configurado a loja não abre e os links somem do site |
-| Preço desatualizado do parceiro   | O preço do parceiro é só referência; o da loja começa vazio e só muda por aprovação da administração                |
-| Total enganoso                    | Sem preço ou frete conhecido, a tela mostra subtotal conhecido e "a confirmar", nunca zero                          |
-| Prometer estoque inexistente      | Saldo nunca contado é "desconhecido"; nada é reservado ao adicionar ao carrinho ou enviar                           |
-| Cobrança acidental                | Não existe caminho de cobrança na loja; o banco recusa qualquer situação de pagamento diferente de `not_started`    |
-| Indexação de dados privados       | `/loja` inteira com `noindex`, `no-store`, fora do sitemap e bloqueada no `robots.txt`                              |
-| Publicação acidental do simulador | O simulador não roda quando `VERCEL` está definido, mesmo que a variável peça                                       |
+| Risco                           | Como está tratado                                                                                                                 |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Venda a menor de idade          | CPF e nascimento validados no envio; orçamento só depois da conferência na Receita, travado também no banco; documento na entrega |
+| Preço desatualizado do parceiro | O preço do parceiro é só referência; o da loja começa vazio e só muda por aprovação da administração                              |
+| Total enganoso                  | Sem preço ou frete conhecido, a tela mostra subtotal conhecido e "a confirmar", nunca zero                                        |
+| Prometer estoque inexistente    | Saldo nunca contado é "desconhecido"; nada é reservado ao adicionar ao carrinho ou enviar                                         |
+| Cobrança acidental              | Não existe caminho de cobrança na loja; o banco recusa qualquer situação de pagamento diferente de `not_started`                  |
+| Indexação de dados privados     | `/loja` inteira com `noindex`, `no-store`, fora do sitemap e bloqueada no `robots.txt`                                            |

@@ -2,33 +2,26 @@ import type { AstroCookies } from "astro";
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, describe, expect, test } from "vitest";
 import { db } from "../../src/db";
-import { ageVerifications, partners, stockMovements, storeCarts, storeOrders, storeProducts, storeVariants } from "../../src/db/schema";
-import {
-  AgeCheckRefused,
-  ageProvider,
-  finishAgeCheck,
-  passedAgeCheck,
-  safeReturn,
-  simulator,
-  simulatorCredential,
-  startAgeCheck,
-} from "../../src/lib/age-gate";
+import { partners, stockMovements, storeCarts, storeOrders, storeProducts, storeVariants, users } from "../../src/db/schema";
+import { AGE_COOKIE, hasAdultStatement, recordAdultStatement, safeReturn } from "../../src/lib/age-gate";
 import { sha256 } from "../../src/lib/crypto";
-import { RestockRefused, sendRestockAlerts, subscribeRestock } from "../../src/lib/restock";
+import { brasiliaDate } from "../../src/lib/format";
 import { summarize } from "../../src/lib/store";
 import {
+  adultOn,
   buildReview,
   changeStatus,
   expireQuotes,
+  markAgeChecked,
   orderForVisitor,
   type RequestInput,
+  requestSchema,
   storeHousekeeping,
   submitRequest,
   TransitionRefused,
 } from "../../src/lib/store-orders";
 import { approvePartnerPrices, StockRefused } from "../../src/lib/store-stock";
 
-const AGE = { provider: "simulator", verifiedAt: new Date() };
 const ORIGIN = new URL("http://localhost:4321");
 const created = { products: [] as string[], variants: [] as string[], orders: [] as string[] };
 
@@ -78,6 +71,8 @@ function input(fingerprint: string, overrides: Partial<RequestInput> = {}): Requ
     fingerprint,
     fulfillment: "pickup",
     name: "Pessoa de Teste",
+    cpf: "52998224725",
+    birthDate: "1990-05-20",
     email: "",
     phone: "61999990000",
     postalCode: "",
@@ -94,11 +89,13 @@ function input(fingerprint: string, overrides: Partial<RequestInput> = {}): Requ
   };
 }
 
-async function submitted(items: { variantId: string; quantity: number }[]) {
+/** A new pickup order; by default the team already checked the customer's age, so it can be quoted. */
+async function submitted(items: { variantId: string; quantity: number }[], ageChecked = true) {
   const review = await buildReview(items, "pickup", null);
-  const result = await submitRequest(input(review.fingerprint), items, AGE);
+  const result = await submitRequest(input(review.fingerprint), items);
   if (result.kind !== "created") throw new Error(`expected a new order, got ${result.kind}`);
   created.orders.push(result.orderId);
+  if (ageChecked) await db.update(storeOrders).set({ ageCheckedAt: new Date() }).where(eq(storeOrders.id, result.orderId));
   return result;
 }
 
@@ -129,7 +126,7 @@ describe("store requests", () => {
     const items = [{ variantId: variant.id, quantity: 1 }];
     const review = await buildReview(items, "pickup", null);
     const same = input(review.fingerprint);
-    const results = await Promise.all([1, 2, 3].map(() => submitRequest(same, items, AGE)));
+    const results = await Promise.all([1, 2, 3].map(() => submitRequest(same, items)));
     const codes = new Set(results.map((result) => ("code" in result ? result.code : null)));
     expect(codes.size).toBe(1);
     expect(results.filter((result) => result.kind === "created")).toHaveLength(1);
@@ -146,8 +143,8 @@ describe("store requests", () => {
     const items = [{ variantId: variant.id, quantity: 1 }];
     const review = await buildReview(items, "pickup", null);
     await db.update(storeVariants).set({ priceCents: 1700 }).where(eq(storeVariants.id, variant.id));
-    expect((await submitRequest(input(review.fingerprint), items, AGE)).kind).toBe("changed");
-    expect((await submitRequest(input("0".repeat(64)), items, AGE)).kind).toBe("changed");
+    expect((await submitRequest(input(review.fingerprint), items)).kind).toBe("changed");
+    expect((await submitRequest(input("0".repeat(64)), items)).kind).toBe("changed");
   });
 
   test("an item taken off sale cannot be sent", async () => {
@@ -156,7 +153,7 @@ describe("store requests", () => {
     const items = [{ variantId: variant.id, quantity: 1 }];
     const review = await buildReview(items, "pickup", null);
     expect(review.summary.orderable).toBe(false);
-    expect((await submitRequest(input(review.fingerprint), items, AGE)).kind).toBe("blocked");
+    expect((await submitRequest(input(review.fingerprint), items)).kind).toBe("blocked");
   });
 
   test("a hidden partner's bottles cannot be ordered from an old cart", async () => {
@@ -203,7 +200,7 @@ describe("store requests", () => {
   });
 });
 
-describe("prices and restock notices", () => {
+describe("prices", () => {
   test("approving refuses a store price changed since the preview", async () => {
     const variant = await bottle({ priceCents: 1500, onHand: 3 });
     await db.update(storeVariants).set({ partnerPriceCents: 1800 }).where(eq(storeVariants.id, variant.id));
@@ -214,17 +211,6 @@ describe("prices and restock notices", () => {
     shown.set(variant.id, { partnerCents: 1800, currentCents: 1600 });
     await approvePartnerPrices(shown);
     expect((await variantRow(variant.id))?.priceCents).toBe(1800);
-  });
-
-  test.each([
-    ["an empty shelf", 0],
-    ["uncounted stock", null],
-  ])("no notice goes out with %s", async (_, onHand) => {
-    const variant = await bottle({ priceCents: 1500, onHand });
-    await subscribeRestock(variant.id, "aviso@example.com");
-    // SMTP is off in this suite, so only the availability check can say the bottle is not available.
-    await expect(sendRestockAlerts(variant.id, ORIGIN.origin)).rejects.toThrow(RestockRefused);
-    await expect(sendRestockAlerts(variant.id, ORIGIN.origin)).rejects.toThrow(/não está disponível/);
   });
 });
 
@@ -302,63 +288,76 @@ describe("reservations", () => {
   });
 });
 
-/** A cookie jar with the three calls the age check makes; Astro does not export its own. */
+/** A cookie jar with the calls the age statement makes; Astro does not export its own. */
 function cookieJar(): AstroCookies {
   const values = new Map<string, string>();
   return {
     get: (name: string) => (values.has(name) ? { value: values.get(name) } : undefined),
     set: (name: string, value: string) => values.set(name, value),
-    delete: (name: string) => values.delete(name),
   } as unknown as AstroCookies;
 }
 
-/** Starts a check and returns the jar and the state the provider must echo. */
-function started() {
-  const cookies = cookieJar();
-  const state = new URL(startAgeCheck(cookies, simulator, ORIGIN, "/loja/carrinho")).searchParams.get("state") ?? "";
-  return { cookies, state };
-}
-
-const credential = (value: string) => new URLSearchParams({ credential: value });
-
-describe("age check", () => {
-  test("an adult credential opens the store and returns to the page asked", async () => {
-    const { cookies, state } = started();
-    expect(await finishAgeCheck(cookies, simulator, ORIGIN, credential(simulatorCredential(state, ORIGIN.origin, true)))).toBe("/loja/carrinho");
-    expect(await passedAgeCheck(cookies)).toMatchObject({ provider: "simulator" });
+describe("age", () => {
+  // Expected values from the Civil Code rule (art. 132 §3): a 29 February birthday counts from 1 March in other years.
+  test.each([
+    ["2008-12-18", "2026-12-18", true],
+    ["2008-12-19", "2026-12-18", false],
+    ["2008-02-29", "2026-02-28", false],
+    ["2008-02-29", "2026-03-01", true],
+    ["1990-05-20", "2026-12-18", true],
+  ])("born %s is adult on %s: %s", (birth, today, adult) => {
+    expect(adultOn(birth, today)).toBe(adult);
   });
 
-  test("a minor is told apart and gets no access", async () => {
-    const { cookies, state } = started();
-    expect(await finishAgeCheck(cookies, simulator, ORIGIN, credential(simulatorCredential(state, ORIGIN.origin, false)))).toBe("minor");
-    expect(await passedAgeCheck(cookies)).toBeNull();
+  test.each([
+    ["a minor", { birthDate: brasiliaDate(1).replace(/^\d{4}/, (year) => String(Number(year) - 18)) }, "birthDate"],
+    ["an impossible date", { birthDate: "1990-02-30" }, "birthDate"],
+    ["a date before 1900", { birthDate: "1899-12-31" }, "birthDate"],
+    ["a wrong CPF check digit", { cpf: "529.982.247-24" }, "cpf"],
+    ["a CPF of repeated digits", { cpf: "111.111.111-11" }, "cpf"],
+    ["a CPF with extra digits", { cpf: "529.982.247-2599" }, "cpf"],
+  ])("a request from %s is refused", (_, overrides, field) => {
+    const parsed = requestSchema.safeParse({ ...input("0".repeat(64)), ...overrides });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.map((issue) => issue.path[0])).toContain(field);
   });
 
-  test("missing, forged, foreign, expired and reused credentials are refused", async () => {
-    const forged = (state: string) => {
-      const [payload] = simulatorCredential(state, ORIGIN.origin, true).split(".");
-      return `${payload}.${"A".repeat(43)}`;
-    };
-    const cases: [string, (state: string) => string][] = [
-      ["missing", () => ""],
-      ["forged", forged],
-      ["other site", (state) => simulatorCredential(state, "https://outro.example", true)],
-      ["other state", () => simulatorCredential("x".repeat(32), ORIGIN.origin, true)],
-      ["expired", (state) => simulatorCredential(state, ORIGIN.origin, true, -10)],
-    ];
-    for (const [name, make] of cases) {
-      const { cookies, state } = started();
-      await expect(finishAgeCheck(cookies, simulator, ORIGIN, credential(make(state))), name).rejects.toBeInstanceOf(AgeCheckRefused);
-      expect(await passedAgeCheck(cookies), name).toBeNull();
+  test("a formatted CPF is kept as digits", () => {
+    expect(requestSchema.parse({ ...input("0".repeat(64)), cpf: "529.982.247-25" }).cpf).toBe("52998224725");
+  });
+
+  test("no quote goes out before the team checks the CPF, and the check is recorded once", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 2 });
+    const { orderId } = await submitted([{ variantId: variant.id, quantity: 1 }], false);
+    await expect(changeStatus(orderId, "quoted", { quote: quote(false) })).rejects.toBeInstanceOf(TransitionRefused);
+    const [member] = await db
+      .insert(users)
+      .values({ email: `idade-${crypto.randomUUID()}@example.com`, name: "Conferente", role: "operacional", passwordHash: "scrypt$1$1$1$x$y" })
+      .returning({ id: users.id });
+    if (!member) throw new Error("user insert failed");
+    try {
+      await markAgeChecked(orderId, member.id);
+      await expect(markAgeChecked(orderId, member.id)).rejects.toBeInstanceOf(TransitionRefused);
+      await changeStatus(orderId, "quoted", { quote: quote(false) });
+      expect(await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, orderId) })).toMatchObject({ status: "quoted", ageCheckedBy: member.id });
+    } finally {
+      await db.delete(users).where(eq(users.id, member.id));
     }
+  });
 
-    const { cookies, state } = started();
-    const once = credential(simulatorCredential(state, ORIGIN.origin, true));
-    await finishAgeCheck(cookies, simulator, ORIGIN, once);
-    const replay = cookieJar();
-    replay.set("loja_idade_estado", JSON.stringify({ state, returnTo: "/loja" }));
-    await expect(finishAgeCheck(replay, simulator, ORIGIN, once)).rejects.toBeInstanceOf(AgeCheckRefused);
-    expect(await passedAgeCheck(replay)).toBeNull();
+  test("the database refuses a quoted order nobody age-checked", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 2 });
+    const { orderId } = await submitted([{ variantId: variant.id, quantity: 1 }], false);
+    await expect(db.update(storeOrders).set({ status: "quoted" }).where(eq(storeOrders.id, orderId))).rejects.toThrow();
+  });
+
+  test("only the statement cookie opens the store pages", () => {
+    const cookies = cookieJar();
+    expect(hasAdultStatement(cookies)).toBe(false);
+    cookies.set(AGE_COOKIE, "1");
+    expect(hasAdultStatement(cookies)).toBe(false);
+    recordAdultStatement(cookies, false);
+    expect(hasAdultStatement(cookies)).toBe(true);
   });
 
   test.each([
@@ -367,7 +366,7 @@ describe("age check", () => {
     ["/loja", "/loja"],
     ["/loja/../admin", "/loja"],
     ["/loja/%2e%2e/admin", "/loja"],
-    ["/loja/idade/retorno", "/loja"],
+    ["/loja/idade", "/loja"],
     ["/lojaX", "/loja"],
     ["//evil.example/loja", "/loja"],
     ["https://evil.example/loja", "/loja"],
@@ -376,62 +375,26 @@ describe("age check", () => {
   ])("returning to %s lands on %s", (value, expected) => {
     expect(safeReturn(value)).toBe(expected);
   });
-
-  test("on Vercel the simulator is off and its checks open nothing", async () => {
-    const { cookies, state } = started();
-    await finishAgeCheck(cookies, simulator, ORIGIN, credential(simulatorCredential(state, ORIGIN.origin, true)));
-    process.env.VERCEL = "1";
-    try {
-      expect(ageProvider()).toBeNull();
-      expect(await passedAgeCheck(cookies)).toBeNull();
-    } finally {
-      delete process.env.VERCEL;
-    }
-    expect(await passedAgeCheck(cookies)).toMatchObject({ provider: "simulator" });
-  });
-
-  test("an expired check no longer opens the store", async () => {
-    const { cookies, state } = started();
-    await finishAgeCheck(cookies, simulator, ORIGIN, credential(simulatorCredential(state, ORIGIN.origin, true)));
-    const token = cookies.get("loja_idade")?.value ?? "";
-    await db
-      .update(ageVerifications)
-      .set({ expiresAt: new Date(Date.now() - 1000) })
-      .where(eq(ageVerifications.id, sha256(token)));
-    expect(await passedAgeCheck(cookies)).toBeNull();
-  });
 });
 
 describe("housekeeping", () => {
-  test("drops carts and age checks nothing can read anymore, and keeps live ones", async () => {
+  test("drops carts nothing can read anymore, and keeps live ones", async () => {
     const day = 86_400_000;
     const now = Date.now();
     const ids = {
       staleCart: `stale-${crypto.randomUUID()}`,
       liveCart: `live-${crypto.randomUUID()}`,
-      expired: `exp-${crypto.randomUUID()}`,
-      valid: `ok-${crypto.randomUUID()}`,
     };
     await db.insert(storeCarts).values([
       { id: ids.staleCart, items: [], updatedAt: new Date(now - 31 * day) },
       { id: ids.liveCart, items: [], updatedAt: new Date(now - 29 * day) },
-    ]);
-    await db.insert(ageVerifications).values([
-      { id: ids.expired, provider: "simulator", credentialHash: ids.expired, verifiedAt: new Date(now - 8 * day), expiresAt: new Date(now - day) },
-      { id: ids.valid, provider: "simulator", credentialHash: ids.valid, verifiedAt: new Date(now), expiresAt: new Date(now + day) },
     ]);
     await storeHousekeeping(ORIGIN.origin);
     const carts = await db
       .select({ id: storeCarts.id })
       .from(storeCarts)
       .where(inArray(storeCarts.id, [ids.staleCart, ids.liveCart]));
-    const checks = await db
-      .select({ id: ageVerifications.id })
-      .from(ageVerifications)
-      .where(inArray(ageVerifications.id, [ids.expired, ids.valid]));
     expect(carts.map((row) => row.id)).toEqual([ids.liveCart]);
-    expect(checks.map((row) => row.id)).toEqual([ids.valid]);
     await db.delete(storeCarts).where(eq(storeCarts.id, ids.liveCart));
-    await db.delete(ageVerifications).where(eq(ageVerifications.id, ids.valid));
   });
 });

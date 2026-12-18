@@ -21,7 +21,7 @@ export type Product = typeof storeProducts.$inferSelect & { partnerName: string;
 /**
  * How a SKU can be offered:
  * - "unavailable": the store stopped it, the shelf is empty, or the partner lists it as
- *   unavailable and nobody counted local stock; it shows "Avise-me" and cannot be ordered.
+ *   unavailable and nobody counted local stock; it cannot be ordered.
  * - "quote": orderable, but the store price or the stock is still unknown.
  * - "ready": priced and counted.
  */

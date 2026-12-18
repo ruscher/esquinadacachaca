@@ -2,11 +2,11 @@
 
 ## Jornada do cliente
 
-1. **Verificação de idade** ao entrar em qualquer página da loja (`05-maioridade-e-privacidade.md`).
+1. **Entrada** só para maiores de 18 anos em qualquer página da loja (`05-maioridade-e-privacidade.md`).
 2. **Vitrine** (`/loja`): busca, filtros por produtor, madeira, linha, volume, preço confirmado e disponibilidade; comparação de até 3 rótulos.
-3. **Rótulo** (`/loja/produto/<slug>`): volume, quantidade, consulta de entrega por CEP, retirada, rótulos parecidos. Volume indisponível oferece "Avise-me quando voltar".
+3. **Rótulo** (`/loja/produto/<slug>`): volume, quantidade, consulta de entrega por CEP, retirada, rótulos parecidos. Volume indisponível oferece perguntar pelo WhatsApp quando volta.
 4. **Carrinho** (`/loja/carrinho`): itens com preço confirmado e itens "sob consulta" juntos; subtotal conhecido e pendências.
-5. **Envio** (`/loja/checkout`): retirada ou entrega, contato (e-mail ou telefone, sem CPF), endereço só na entrega, revisão, aceite das condições e da regra de maioridade na entrega. Botão **Enviar pedido sem pagamento**.
+5. **Envio** (`/loja/checkout`): retirada ou entrega, contato (e-mail ou telefone), nome completo, CPF e data de nascimento, endereço só na entrega, revisão, aceite das condições e da regra de maioridade na entrega. Botão **Enviar pedido sem pagamento**.
 6. **Recibo e acompanhamento** (`/loja/pedido/<protocolo>`): **Pedido recebido · aguardando análise**, itens, histórico, orçamento quando houver, confirmar interesse e cancelar.
 
 ## Regras de valores
@@ -45,7 +45,7 @@ Configurado em **Loja → Frete e retirada**:
 Permissões: **administração** e **operacional** atendem pedidos, estoque e frete; só a **administração** muda preços.
 
 1. **Loja → Pedidos** mostra a fila, os contadores e os filtros por situação, período, parceiro, SKU e busca. **Exportar CSV** respeita os filtros e não inclui dados de contato.
-2. Abra o pedido. Confira os itens, o preço de hoje e o estoque livre de cada SKU.
+2. Abra o pedido. Consulte o CPF com a data de nascimento na consulta pública da Receita Federal (link no painel), confira o nome e a idade e clique em **Maioridade conferida**. Sem isso não há orçamento; se não conferir, cancele. Depois confira os itens, o preço de hoje e o estoque livre de cada SKU.
 3. Responda:
    - **Pedir informação** quando faltar algo. A mensagem aparece para o cliente.
    - **Enviar orçamento** com valor dos produtos, frete (na entrega), validade e mensagem: prazo, forma de entrega e o que está incluído. Marque **Reservar** para segurar as garrafas contadas até a validade.
@@ -54,10 +54,9 @@ Permissões: **administração** e **operacional** atendem pedidos, estoque e fr
 4. Fale com o cliente pelo e-mail ou telefone do pedido. A loja não gera links de WhatsApp com dados do pedido; ao usar o WhatsApp, cite só o protocolo.
 5. Na retirada ou entrega, confira documento com foto de um adulto e não deixe garrafas desacompanhadas. Se a conferência falhar, não entregue e registre o motivo no cancelamento.
 
-Sem SMTP, nenhum e-mail sai. O pedido continua no painel, e o detalhe mostra "Equipe avisada: não". Com SMTP e `STORE_ORDERS_EMAIL`, a equipe recebe um aviso por pedido (até 5 tentativas, repetidas pelo cron) e o cliente recebe a confirmação com o link pessoal.
+Sem SMTP, nenhum e-mail sai. O pedido continua no painel, e o detalhe mostra "Equipe avisada: não". Com SMTP e `STORE_ORDERS_EMAIL`, a equipe recebe um aviso por pedido (até 5 tentativas, repetidas pelo cron). O cliente não recebe e-mail: ele guarda o protocolo e o link pessoal mostrados ao enviar, e a equipe responde pelo telefone ou e-mail do pedido.
 
 ## Preços e estoque
 
 - **Loja → Aprovar preços** lista os SKUs em que o preço da loja difere da referência do parceiro. Marcar e confirmar copia a referência exata. Se a referência mudar entre a prévia e a confirmação, nada é gravado. Cada aprovação fica na auditoria com valor anterior e novo.
 - **Loja → Produtos e estoque** permite editar texto, foto, publicação e ordem do rótulo; preço (só administração), venda ativa, mínimo, peso e medidas do SKU; e registrar movimentos de estoque. O alerta de estoque mínimo aparece no topo da lista.
-- **Avisos de reposição:** quando o SKU volta a aparecer disponível na loja (à venda, publicado e com saldo livre contado), o botão apaga cada inscrição e envia o e-mail, uma vez só, mesmo com clique duplo. Enquanto o rótulo aparece indisponível, o envio é recusado.

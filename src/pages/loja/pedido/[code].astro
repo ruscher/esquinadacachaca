@@ -5,7 +5,7 @@ import { formatDateTime, formatMoney } from "../../../lib/format";
 import { changeStatus, OPEN_STATUSES, orderForVisitor, rememberOrderLink, STATUS_LABEL, TransitionRefused } from "../../../lib/store-orders";
 
 const code = Astro.params.code ?? "";
-// A link from the e-mail carries the token once; it moves into a cookie scoped to this page and leaves the URL.
+// A private link carries the token once; it moves into a cookie scoped to this page and leaves the URL.
 const linkToken = Astro.url.searchParams.get("t");
 if (linkToken) {
   const found = await orderForVisitor(code, linkToken);
@@ -45,14 +45,14 @@ const privateLink =
         !found || !order ? (
           <>
             <h1 class="heading-xl">Pedido não encontrado</h1>
-            <p class="lead">O link está incompleto ou expirou. Use o link enviado por e-mail ou fale com a equipe informando o protocolo.</p>
+            <p class="lead">O link está incompleto ou expirou. Use o link mostrado quando você enviou o pedido ou fale com a equipe informando o protocolo.</p>
           </>
         ) : (
           <>
             <p class="eyebrow">Protocolo {order.code}</p>
             <h1 class="heading-xl">{STATUS_LABEL[order.status]}</h1>
             {order.status === "received" && (
-              <p class="lead">Seu pedido foi recebido! Nossa equipe vai conferir a disponibilidade dos produtos e as condições de entrega. Nenhum valor foi cobrado.</p>
+              <p class="lead">Seu pedido foi recebido! Nossa equipe vai conferir seu CPF na Receita Federal, a disponibilidade dos produtos e as condições de entrega. Nenhum valor foi cobrado.</p>
             )}
             {privateLink && (
               <div class="notice" role="status">

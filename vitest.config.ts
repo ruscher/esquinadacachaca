@@ -17,7 +17,7 @@ Object.assign(process.env, {
   ASAAS_WEBHOOK_TOKEN: "test-webhook-token-0123456789abcdef0123",
   CRON_SECRET: "test-cron-secret",
   SMTP_HOST: "",
-  AGE_VERIFICATION_PROVIDER: "simulator",
+  STORE_OPEN: "true",
   BLOB_READ_WRITE_TOKEN: "",
   UPLOAD_DIR: `${process.env.TMPDIR ?? "/tmp"}/esquina-test-uploads`,
 });

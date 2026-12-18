@@ -22,17 +22,11 @@ async function gatewayCalls(page: Page): Promise<number> {
   return ((await response.json()) as { count: number }).count;
 }
 
-async function passAgeCheck(page: Page, result: "Simular maior de 18" | "Simular menor de 18") {
-  await page.goto("/loja");
-  await expect(page).toHaveURL(/\/loja\/idade\?voltar=/);
-  await page.getByRole("button", { name: "Verificar minha idade" }).click();
-  await expect(page).toHaveURL(/\/loja\/idade\/simulador/);
-  await page.getByRole("button", { name: result }).click();
-}
-
 async function adultVisitor(browser: Browser): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
-  await passAgeCheck(page, "Simular maior de 18");
+  await page.goto("/loja");
+  await expect(page).toHaveURL(/\/loja\/idade\?voltar=/);
+  await page.getByRole("button", { name: "Tenho 18 anos ou mais, entrar" }).click();
   await expect(page).toHaveURL(/\/loja$/);
   return page;
 }
@@ -43,12 +37,11 @@ const variant = async (sku: string) =>
     select price_cents, on_hand, reserved from store_variants where sku = ${sku}`
   )[0];
 
-test("a minor is refused and the store stays closed", async ({ page }) => {
-  await passAgeCheck(page, "Simular menor de 18");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  expect(await page.evaluate(() => document.location.pathname)).toBe("/loja/idade/retorno");
-  const again = await page.goto("/loja/produto/remedin-prata");
-  expect(again?.url()).toContain("/loja/idade?voltar=");
+test("store pages wait for the age statement and return to the page asked", async ({ page }) => {
+  await page.goto("/loja/produto/remedin-prata?volume=50");
+  await expect(page).toHaveURL(/\/loja\/idade\?voltar=/);
+  await page.getByRole("button", { name: "Tenho 18 anos ou mais, entrar" }).click();
+  await expect(page).toHaveURL(/\/loja\/produto\/remedin-prata\?volume=50$/);
 });
 
 test("an adult sends a request without payment and the team answers it", async ({ browser }) => {
@@ -90,8 +83,15 @@ test("an adult sends a request without payment and the team answers it", async (
 
   await customer.getByRole("link", { name: "Continuar", exact: true }).click();
   await customer.getByLabel("Retirar na Esquina (sem frete)").check();
-  await customer.getByLabel("Nome").fill("Cliente E2E");
+  await customer.getByLabel("Nome completo").fill("Cliente E2E");
   await customer.getByLabel("Telefone ou WhatsApp").fill("(61) 99999-0000");
+  await customer.getByLabel("CPF").fill("529.982.247-25");
+  // A minor is refused before any review.
+  await customer.getByLabel("Data de nascimento").fill(`${new Date().getFullYear() - 17}-01-01`);
+  await customer.getByRole("button", { name: "Revisar pedido" }).click();
+  await expect(customer.getByText("A loja atende somente maiores de 18 anos.")).toBeVisible();
+  await expect(customer.getByRole("heading", { name: "Revisão" })).toHaveCount(0);
+  await customer.getByLabel("Data de nascimento").fill("1990-05-20");
   await customer.getByRole("button", { name: "Revisar pedido" }).click();
   await expect(customer.getByText("Total a confirmar no orçamento da equipe.")).toBeVisible();
   await customer.getByLabel(/Li as condições da solicitação/).check();
@@ -118,8 +118,7 @@ test("an adult sends a request without payment and the team answers it", async (
   await elsewhere.goto(new URL(privateLink).pathname + new URL(privateLink).search);
   await expect(elsewhere).toHaveURL(/\/loja\/idade\?voltar=/);
   expect(elsewhere.url()).not.toContain("t%3D");
-  await elsewhere.getByRole("button", { name: "Verificar minha idade" }).click();
-  await elsewhere.getByRole("button", { name: "Simular maior de 18" }).click();
+  await elsewhere.getByRole("button", { name: "Tenho 18 anos ou mais, entrar" }).click();
   await expect(elsewhere).toHaveURL(new RegExp(`/loja/pedido/${code}$`));
   await expect(elsewhere.getByRole("heading", { level: 1 })).toHaveText("Pedido recebido · aguardando análise");
 
@@ -131,6 +130,13 @@ test("an adult sends a request without payment and the team answers it", async (
   // The team answers with a written quote and reserves the counted bottles.
   await team.goto("/admin/loja?situacao=open");
   await team.getByRole("link", { name: code ?? "" }).click();
+  // No quote before someone checks the CPF at the Receita Federal.
+  await expect(team.getByText("529.982.247-25")).toBeVisible();
+  await expect(team.getByLabel("Produtos (R$)")).toHaveCount(0);
+  await team.getByLabel(/Conferi na Receita Federal/).check();
+  await team.getByRole("button", { name: "Maioridade conferida" }).click();
+  await expect(team.getByText("Alterações salvas.")).toBeVisible();
+  await expect(team.getByText(/conferida por/)).toBeVisible();
   await team.getByLabel("Produtos (R$)").fill("135,00");
   await team.getByLabel(/Reservar as garrafas contadas/).check();
   await team.getByLabel("Mensagem ao cliente").fill("Amburana 750 mL disponível na loja; retirada a partir de amanhã.");
@@ -189,8 +195,10 @@ test("store screens pass axe WCAG 2.2 AA @cross", async ({ browser, page }) => {
   await customer.getByRole("button", { name: "Adicionar para orçamento" }).click();
   violations.push(...(await axeViolations(customer)));
   await customer.goto("/loja/checkout");
-  await customer.getByLabel("Nome").fill("Cliente E2E");
+  await customer.getByLabel("Nome completo").fill("Cliente E2E");
   await customer.getByLabel("Telefone ou WhatsApp").fill("61999990000");
+  await customer.getByLabel("CPF").fill("52998224725");
+  await customer.getByLabel("Data de nascimento").fill("1990-05-20");
   await customer.getByRole("button", { name: "Revisar pedido" }).click();
   await expect(customer.getByRole("heading", { name: "Revisão" })).toBeVisible();
   violations.push(...(await axeViolations(customer)));

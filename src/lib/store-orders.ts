@@ -5,12 +5,12 @@ import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, or, type SQL,
 import { z } from "zod";
 import { db, type Transaction } from "../db";
 import { pages, partners, shippingRates, stockMovements, storeOrderEvents, storeOrderItems, storeOrders, storeProducts, storeVariants } from "../db/schema";
-import { type AgeCheck, purgeExpiredAgeChecks } from "./age-gate";
 import { safeEqual, sha256 } from "./crypto";
-import { formatMoney } from "./format";
+import { brasiliaDate, formatMoney } from "./format";
 import { mailConfigured, trySendMailWithin } from "./mail";
 import { getSetting } from "./settings";
 import { type CartSummary, purgeStaleCarts, summarize } from "./store";
+import { validCpf } from "./tax-id";
 
 /**
  * Store requests. The store takes no payment: a request is a priced list the team confirms by hand: nothing is charged, reserved or shipped
@@ -93,12 +93,25 @@ export async function buildReview(items: Parameters<typeof summarize>[0], fulfil
 
 const digits = (value: string) => value.replace(/\D/g, "");
 
+/** Whether a real calendar date (YYYY-MM-DD) is at least 18 years before `today`; a 29 February birthday counts from 1 March. */
+export function adultOn(birthDate: string, today: string): boolean {
+  const [year, month, day] = today.split("-");
+  return birthDate <= `${Number(year) - 18}-${month}-${day}`;
+}
+
+const calendarDate = (value: string) => {
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value && value >= "1900-01-01";
+};
+
 export const requestSchema = z
   .object({
     attempt: z.string().regex(/^[\w-]{20,64}$/),
     fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
     fulfillment: z.enum(["pickup", "delivery"]),
-    name: z.string().trim().min(3, "Informe seu nome.").max(120),
+    name: z.string().trim().min(5, "Informe seu nome completo.").max(120),
+    cpf: z.string().transform(digits).refine(validCpf, "Informe um CPF válido."),
+    birthDate: z.string().refine(calendarDate, "Informe a data de nascimento."),
     email: z.union([z.email("Informe um e-mail válido.").trim().toLowerCase().max(254), z.literal("")]),
     phone: z
       .string()
@@ -117,6 +130,8 @@ export const requestSchema = z
     marketing: z.literal("on").optional(),
   })
   .superRefine((value, context) => {
+    if (calendarDate(value.birthDate) && !adultOn(value.birthDate, brasiliaDate()))
+      context.addIssue({ code: "custom", path: ["birthDate"], message: "A loja atende somente maiores de 18 anos." });
     if (!value.email && !value.phone) context.addIssue({ code: "custom", path: ["email"], message: "Informe um e-mail ou um telefone para retorno." });
     if (value.fulfillment === "delivery") {
       if (!normalizePostalCode(value.postalCode)) context.addIssue({ code: "custom", path: ["postalCode"], message: "Informe um CEP com 8 dígitos." });
@@ -154,7 +169,7 @@ export type SubmitResult =
  * Records a request exactly once per attempt. A double tap, a timeout followed by a
  * resend or a second tab with the same review all land on the first order.
  */
-export async function submitRequest(input: RequestInput, items: Parameters<typeof summarize>[0], age: AgeCheck): Promise<SubmitResult> {
+export async function submitRequest(input: RequestInput, items: Parameters<typeof summarize>[0]): Promise<SubmitResult> {
   const attemptHash = sha256(input.attempt);
   const token = accessToken(input.attempt);
   const previous = await db.query.storeOrders.findFirst({ where: eq(storeOrders.attemptKey, attemptHash), columns: { code: true } });
@@ -192,8 +207,8 @@ export async function submitRequest(input: RequestInput, items: Parameters<typeo
         totalCents: review.totalCents,
         termsVersion: version,
         termsAcceptedAt: new Date(),
-        ageProvider: age.provider,
-        ageVerifiedAt: age.verifiedAt,
+        customerCpf: input.cpf,
+        customerBirthDate: input.birthDate,
         marketingConsent: input.marketing === "on",
       })
       .onConflictDoNothing({ target: storeOrders.attemptKey })
@@ -281,6 +296,7 @@ export async function changeStatus(
     if (next === "quoted" || next === "cancelled" || next === "expired") await lockOrderVariants(tx, order.id);
     const changes: Partial<typeof storeOrders.$inferInsert> = { status: next };
     if (next === "quoted") {
+      if (!order.ageCheckedAt) throw new TransitionRefused("Confira a maioridade pelo CPF antes de enviar o orçamento.");
       const quote = options.quote;
       if (!quote) throw new TransitionRefused("Informe o orçamento.");
       if (quote.validUntil <= now) throw new TransitionRefused("A validade do orçamento precisa estar no futuro.");
@@ -393,6 +409,16 @@ export async function expireQuotes(now = new Date()): Promise<number> {
   return expired;
 }
 
+/** Records that a team member matched the order's CPF and birth date at the Receita Federal; the first check stands. */
+export async function markAgeChecked(orderId: string, userId: string): Promise<void> {
+  const [order] = await db
+    .update(storeOrders)
+    .set({ ageCheckedAt: new Date(), ageCheckedBy: userId })
+    .where(and(eq(storeOrders.id, orderId), isNull(storeOrders.ageCheckedAt), inArray(storeOrders.status, OPEN_STATUSES)))
+    .returning({ id: storeOrders.id });
+  if (!order) throw new TransitionRefused("A maioridade deste pedido já foi conferida ou o pedido está encerrado.");
+}
+
 /* ---------- Notifications ---------- */
 
 const NOTIFY_ATTEMPTS = 5;
@@ -425,27 +451,8 @@ export async function notifyTeam(orderId: string, origin: string): Promise<boole
   return sent;
 }
 
-/** Confirmation to the customer with their private link; sent once, right after the request. */
-export async function confirmToCustomer(order: { code: string; contactEmail: string | null; contactName: string }, link: string): Promise<boolean> {
-  if (!mailConfigured() || !order.contactEmail) return false;
-  return trySendMailWithin(
-    {
-      to: order.contactEmail,
-      subject: `Recebemos sua solicitação ${order.code}`,
-      paragraphs: [
-        `Olá, ${order.contactName.split(" ")[0]}.`,
-        "Seu pedido foi recebido! Nossa equipe vai conferir a disponibilidade dos produtos e as condições de entrega. Nenhum valor foi cobrado.",
-        "Use o link abaixo para acompanhar a resposta. Ele é pessoal: não o compartilhe.",
-      ],
-      action: { label: "Acompanhar pedido", url: link },
-    },
-    4000,
-    `Store request ${order.code} confirmation`,
-  );
-}
-
 /** Cron: retries team notifications that failed, expires overdue quotes and drops data nothing can read anymore. */
-export async function storeHousekeeping(origin: string): Promise<{ notified: number; expired: number; carts: number; ageChecks: number }> {
+export async function storeHousekeeping(origin: string): Promise<{ notified: number; expired: number; carts: number }> {
   const expired = await expireQuotes();
   const pending = await db
     .select({ id: storeOrders.id })
@@ -455,7 +462,7 @@ export async function storeHousekeeping(origin: string): Promise<{ notified: num
     .limit(20);
   let notified = 0;
   for (const { id } of pending) if (await notifyTeam(id, origin)) notified++;
-  return { notified, expired, carts: await purgeStaleCarts(), ageChecks: await purgeExpiredAgeChecks() };
+  return { notified, expired, carts: await purgeStaleCarts() };
 }
 
 export async function quoteValidityDays(): Promise<number> {

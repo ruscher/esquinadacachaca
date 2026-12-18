@@ -1,35 +1,37 @@
 ---
+import { STORE_OPEN } from "astro:env/server";
 import Base from "../../../layouts/Base.astro";
-import { ageProvider, safeReturn, startAgeCheck } from "../../../lib/age-gate";
+import { recordAdultStatement, safeReturn } from "../../../lib/age-gate";
 
-const provider = ageProvider();
 const returnTo = safeReturn(Astro.url.searchParams.get("voltar"));
-if (Astro.request.method === "POST" && provider) {
+if (Astro.request.method === "POST" && STORE_OPEN) {
   const form = await Astro.request.formData();
-  return Astro.redirect(startAgeCheck(Astro.cookies, provider, Astro.url, safeReturn(String(form.get("voltar") ?? ""))).toString(), 303);
+  recordAdultStatement(Astro.cookies, Astro.url.protocol === "https:");
+  return Astro.redirect(safeReturn(String(form.get("voltar") ?? "")), 303);
 }
 ---
 
-<Base title="Loja: confirme sua idade" description="A loja da Esquina da Cachaça vende bebidas alcoólicas somente a maiores de 18 anos." noindex cacheable={false}>
+<Base title="Loja: somente maiores de 18 anos" description="A loja da Esquina da Cachaça vende bebidas alcoólicas somente a maiores de 18 anos." noindex cacheable={false}>
   <section class="section surface-cream">
     <div class="container age">
       <p class="eyebrow">Loja da Esquina</p>
       <h1 class="heading-xl">Venda somente para maiores de 18 anos</h1>
       {
-        provider ? (
+        STORE_OPEN ? (
           <>
             <p class="lead">
-              Para ver os rótulos e fazer pedidos, confirme sua idade com o serviço de verificação. Guardamos só o resultado e a data, nunca documentos ou imagens.
+              A loja vende bebidas alcoólicas. Ao enviar um pedido, você informa CPF e data de nascimento, e a equipe confere na Receita Federal antes do orçamento. Na
+              retirada ou entrega, pedimos documento com foto.
             </p>
             <form method="post">
               <input type="hidden" name="voltar" value={returnTo} />
-              <button class="button" type="submit">Verificar minha idade</button>
+              <button class="button" type="submit">Tenho 18 anos ou mais, entrar</button>
             </form>
           </>
         ) : (
           <>
             <p class="lead" role="status">
-              A verificação de idade da loja ainda não está disponível. Enquanto isso, conheça o Empório e fale com a equipe pelo WhatsApp ou na Esquina.
+              A loja ainda não está aberta. Enquanto isso, conheça o Empório e fale com a equipe pelo WhatsApp ou na Esquina.
             </p>
             <p>
               <a class="button" href="/emporio">Conhecer o Empório</a>
