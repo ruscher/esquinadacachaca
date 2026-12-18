@@ -1,4 +1,5 @@
 ---
+import { ageProvider } from "../lib/age-gate";
 import type { SettingValue } from "../lib/settings";
 import { whatsappLink } from "../lib/settings";
 import Icon from "./Icon.astro";
@@ -53,6 +54,7 @@ const year = new Date().getFullYear();
         <li><a href="/restaurante">Restaurante</a></li>
         <li><a href="/bar-lamparina">Bar Lamparina</a></li>
         <li><a href="/emporio">Empório</a></li>
+        {ageProvider() && <li><a href="/loja">Loja</a></li>}
         <li><a href="/fundadores">Fundadores</a></li>
         <li><a href="/cursos">Cursos</a></li>
         <li><a href="/agenda">Agenda</a></li>

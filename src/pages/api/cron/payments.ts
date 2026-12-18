@@ -8,6 +8,7 @@ import { purgePublicPages } from "../../../lib/cache";
 import { clockChangedContent } from "../../../lib/content";
 import { safeEqual } from "../../../lib/crypto";
 import { reconcilePayments, retryConfirmationEmails } from "../../../lib/payment-sync";
+import { storeHousekeeping } from "../../../lib/store-orders";
 
 /** A settings row whose `updated_at` marks the last clock check of public content. */
 const CLOCK_CHECK_KEY = "public-cache-clock";
@@ -28,5 +29,6 @@ export const GET: APIRoute = async (context) => {
     .values({ key: CLOCK_CHECK_KEY, value: {}, updatedAt: now })
     .onConflictDoUpdate({ target: settings.key, set: { updatedAt: now } });
   const emails = await retryConfirmationEmails(now);
-  return Response.json({ ...result, emails });
+  const store = await storeHousekeeping((context.site ?? context.url).origin);
+  return Response.json({ ...result, emails, store });
 };

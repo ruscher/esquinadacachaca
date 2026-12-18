@@ -8,8 +8,9 @@ import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "../src/db/schema.ts";
-import { CLUB, COURSES, FOUNDERS, GALLERY, HOME, PAGES, PARTNERS, PAYMENTS, POST_CATEGORIES, POSTS, SITE } from "./content.ts";
+import { CLUB, COURSES, FOUNDERS, GALLERY, HOME, PAGES, PARTNERS, PAYMENTS, POST_CATEGORIES, POSTS, SITE, STORE } from "./content.ts";
 import { markPhotoRefreshCurrent } from "./photo-refresh.ts";
+import { importCatalog, PartnerNotLinked, readCatalog } from "./store-catalog.ts";
 
 type PhotoManifest = Record<string, { hash: string; width: number; height: number; widths: number[]; alt: string; category: string; focal: [number, number] }>;
 
@@ -59,13 +60,16 @@ function mediaId(ids: Map<string, string>, slug: string): string {
 }
 
 async function seedSettings(): Promise<void> {
-  const documents = { site: SITE, home: HOME, club: CLUB, payments: PAYMENTS, courses: COURSES };
+  const documents = { site: SITE, home: HOME, club: CLUB, payments: PAYMENTS, courses: COURSES, store: STORE };
   for (const [key, value] of Object.entries(documents)) {
     await db.insert(schema.settings).values({ key, value }).onConflictDoNothing();
   }
 }
 
-async function seedWhenEmpty(table: typeof schema.founders | typeof schema.partners | typeof schema.galleryItems, insert: () => Promise<unknown>) {
+async function seedWhenEmpty(
+  table: typeof schema.founders | typeof schema.partners | typeof schema.galleryItems | typeof schema.storeProducts,
+  insert: () => Promise<unknown>,
+) {
   const [existing] = await db.select().from(table).limit(1);
   if (!existing) await insert();
 }
@@ -92,6 +96,7 @@ async function main(): Promise<void> {
     db.insert(schema.partners).values(
       PARTNERS.map((partner, index) => ({
         name: partner.name,
+        slug: "slug" in partner ? partner.slug : null,
         tier: partner.tier,
         description: partner.description,
         logoId: mediaId(ids, partner.logo),
@@ -112,6 +117,17 @@ async function main(): Promise<void> {
       await markPhotoRefreshCurrent(tx);
     }),
   );
+
+  // An existing store is synced by `pnpm catalog:import`, after a person reads its dry run.
+  // A partner renamed or removed in the panel leaves the store empty instead of failing the deploy.
+  await seedWhenEmpty(schema.storeProducts, async () => {
+    try {
+      await importCatalog(db, await readCatalog(new URL("../catalog/remedin.json", import.meta.url)), { dryRun: false });
+    } catch (error) {
+      if (!(error instanceof PartnerNotLinked)) throw error;
+      console.warn(`Store catalog not imported: ${error.message}`);
+    }
+  });
 
   await db
     .insert(schema.postCategories)

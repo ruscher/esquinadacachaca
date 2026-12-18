@@ -50,6 +50,14 @@ export const CLUB = {
   ],
 };
 
+export const STORE = {
+  originPostalCode: "70730640",
+  pickupEnabled: true,
+  pickupInstructions:
+    "Retirada na Esquina da Cachaça (SCRN 704/705, Bloco D, Loja 42, Asa Norte) depois da confirmação da equipe. Leve um documento com foto: a entrega é feita somente a maiores de 18 anos.",
+  quoteValidityDays: 5,
+};
+
 export const PAYMENTS = { pix: true, creditCard: true, boleto: false, holdMinutes: 60, boletoHoldDays: 5 };
 
 export const COURSES = {
@@ -117,7 +125,14 @@ export const PARTNERS = [
   },
   { name: "Cachaçaria Lamparina", tier: "premium" as const, logo: "logo-lamparina", url: "", description: "Bar temático e coquetelaria autoral." },
   { name: "Esquina Mineira", tier: "premium" as const, logo: "logo-esquina-mineira", url: "", description: "Tradição em comida mineira autêntica." },
-  { name: "Cachaça Remedin", tier: "premium" as const, logo: "logo-remedin", url: "", description: "Tradição artesanal em alambique de cobre." },
+  {
+    name: "Cachaça Remedin",
+    slug: "cachaca-remedin",
+    tier: "premium" as const,
+    logo: "logo-remedin",
+    url: "",
+    description: "Tradição artesanal em alambique de cobre.",
+  },
 ];
 
 export const POST_CATEGORIES = [

@@ -1,0 +1,348 @@
+---
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { z } from "zod";
+import Field from "../../../../components/admin/Field.astro";
+import MediaPicker from "../../../../components/admin/MediaPicker.astro";
+import StoreTabs from "../../../../components/admin/StoreTabs.astro";
+import { db } from "../../../../db";
+import { restockAlerts, stockMovements, storeOrders, storeProducts, storeVariants, users } from "../../../../db/schema";
+import Admin from "../../../../layouts/Admin.astro";
+import { flashFrom, guard, isUuid, redirectWithFlash } from "../../../../lib/admin";
+import { audit } from "../../../../lib/audit";
+import { can } from "../../../../lib/auth";
+import { centsToInput, formatMoney, formatShortDateTime, parseMoney } from "../../../../lib/format";
+import { parseForm } from "../../../../lib/forms";
+import { mediaLibrary, pickedMedia, UploadError } from "../../../../lib/media";
+import { RestockRefused, sendRestockAlerts } from "../../../../lib/restock";
+import { MANUAL_REASON_LABEL, type ManualReason, recordStock, StockRefused } from "../../../../lib/store-stock";
+
+const user = guard(Astro, "store");
+if (user instanceof Response) return user;
+if (!isUuid(Astro.params.id)) return Astro.rewrite("/404");
+const productId = Astro.params.id;
+const product = await db.query.storeProducts.findFirst({ where: eq(storeProducts.id, productId) });
+if (!product) return Astro.rewrite("/404");
+const canPrice = can(user.role, "prices");
+
+const tags = z
+  .string()
+  .max(400)
+  .transform((value) =>
+    value
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter(Boolean)
+      .slice(0, 8),
+  );
+const productSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  line: z.string().trim().min(2).max(60),
+  wood: z.string().trim().max(60),
+  description: z.string().trim().min(20, "Escreva ao menos uma frase.").max(1200),
+  aroma: tags,
+  flavor: tags,
+  pairing: tags,
+  sortOrder: z.coerce.number().int().min(0).max(999),
+  published: z.literal("on").optional(),
+});
+const optionalInt = (max: number) => z.union([z.literal("").transform(() => null), z.coerce.number().int().min(0).max(max)]);
+const variantSchema = z.object({
+  sellable: z.literal("on").optional(),
+  minimum: optionalInt(10_000),
+  weightG: optionalInt(50_000),
+  widthCm: optionalInt(200),
+  heightCm: optionalInt(200),
+  lengthCm: optionalInt(200),
+});
+
+let values: Record<string, string> = {
+  name: product.name,
+  line: product.line,
+  wood: product.wood ?? "",
+  description: product.description,
+  aroma: product.aroma.join(", "),
+  flavor: product.flavor.join(", "),
+  pairing: product.pairing.join(", "),
+  sortOrder: String(product.sortOrder),
+  published: product.published ? "on" : "",
+};
+let errors: Record<string, string> = {};
+let problem: string | null = null;
+let photoId = product.photoId;
+const here = `/admin/loja/produtos/${product.id}`;
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const intent = String(form.get("intent") ?? "");
+  const variantId = String(form.get("variantId") ?? "");
+  const variant = isUuid(variantId)
+    ? await db.query.storeVariants.findFirst({ where: and(eq(storeVariants.id, variantId), eq(storeVariants.productId, product.id)) })
+    : undefined;
+  try {
+    if (intent === "product") {
+      const result = parseForm(form, productSchema);
+      values = result.values;
+      try {
+        photoId = await pickedMedia(form, "photoId", user.id, "loja");
+      } catch (error) {
+        if (!(error instanceof UploadError)) throw error;
+        errors.photoId = error.message;
+      }
+      if (result.ok && !errors.photoId) {
+        const { published, wood, ...fields } = result.data;
+        await db
+          .update(storeProducts)
+          .set({ ...fields, wood: wood || null, published: Boolean(published), photoId })
+          .where(eq(storeProducts.id, product.id));
+        await audit(Astro, "store_product.update", "store_product", product.id);
+        return redirectWithFlash(here, "salvo");
+      }
+      if (!result.ok) errors = { ...result.errors, ...errors };
+    } else if (!variant) {
+      problem = "SKU não encontrado neste produto.";
+    } else if (intent === "variant") {
+      const result = parseForm(form, variantSchema);
+      if (!result.ok) throw new StockRefused(`Corrija: ${Object.values(result.errors).join("; ")}`);
+      const changes: Partial<typeof storeVariants.$inferInsert> = { ...result.data, sellable: Boolean(result.data.sellable) };
+      if (canPrice) {
+        const input = String(form.get("price") ?? "").trim();
+        const priceCents = input ? parseMoney(input) : null;
+        if (input && (priceCents === null || priceCents <= 0)) throw new StockRefused("O preço precisa ser um valor positivo em reais.");
+        // Compared with the price the form showed, so saving another field never undoes a price approved meanwhile.
+        const shown = String(form.get("shownPrice") ?? "");
+        const shownCents = shown ? parseMoney(shown) : null;
+        if (priceCents !== shownCents) {
+          if (variant.priceCents !== shownCents) throw new StockRefused(`O preço de ${variant.sku} mudou enquanto você editava. Confira e salve de novo.`);
+          Object.assign(changes, { priceCents, priceConfirmedAt: priceCents === null ? null : new Date() });
+        }
+      }
+      // The price predicate makes the stale-price check and the write one statement.
+      const [saved] = await db
+        .update(storeVariants)
+        .set(changes)
+        .where(
+          and(
+            eq(storeVariants.id, variant.id),
+            changes.priceCents !== undefined ? sql`${storeVariants.priceCents} is not distinct from ${variant.priceCents}` : undefined,
+          ),
+        )
+        .returning({ id: storeVariants.id });
+      if (!saved) throw new StockRefused(`O preço de ${variant.sku} mudou enquanto você editava. Confira e salve de novo.`);
+      await audit(Astro, "store_variant.update", "store_variant", variant.id, {
+        sku: variant.sku,
+        ...(changes.priceCents !== undefined ? { fromCents: variant.priceCents, toCents: changes.priceCents } : {}),
+        sellable: changes.sellable,
+      });
+      return redirectWithFlash(here, "salvo");
+    } else if (intent === "stock") {
+      const reason = String(form.get("reason") ?? "") as ManualReason;
+      if (!Object.hasOwn(MANUAL_REASON_LABEL, reason)) throw new StockRefused("Escolha o tipo de movimento.");
+      const quantity = Number(form.get("quantity"));
+      const note = String(form.get("note") ?? "")
+        .trim()
+        .slice(0, 300);
+      const onHand = await recordStock(variant.id, reason, quantity, note, user.id);
+      await audit(Astro, `stock.${reason}`, "store_variant", variant.id, { sku: variant.sku, quantity, onHand });
+      return redirectWithFlash(here, "salvo");
+    } else if (intent === "restock") {
+      const sent = await sendRestockAlerts(variant.id, (Astro.site ?? Astro.url).origin);
+      if (sent === 0) throw new RestockRefused("Nenhum aviso enviado: não há inscritos aguardando ou o servidor de e-mail recusou o envio.");
+      await audit(Astro, "restock.send", "store_variant", variant.id, { sku: variant.sku, sent });
+      return redirectWithFlash(here, "enviado");
+    }
+  } catch (caught) {
+    if (!(caught instanceof StockRefused || caught instanceof RestockRefused)) throw caught;
+    problem = caught.message;
+  }
+  Astro.response.status = 422;
+}
+
+const [variants, movements, waiting, library] = await Promise.all([
+  db.select().from(storeVariants).where(eq(storeVariants.productId, product.id)).orderBy(asc(storeVariants.volumeMl)),
+  db
+    .select({ movement: stockMovements, sku: storeVariants.sku, author: users.name, orderCode: storeOrders.code, orderId: storeOrders.id })
+    .from(stockMovements)
+    .innerJoin(storeVariants, eq(storeVariants.id, stockMovements.variantId))
+    .leftJoin(users, eq(users.id, stockMovements.userId))
+    .leftJoin(storeOrders, eq(storeOrders.id, stockMovements.orderId))
+    .where(eq(storeVariants.productId, product.id))
+    .orderBy(desc(stockMovements.createdAt))
+    .limit(50),
+  db
+    .select({ variantId: restockAlerts.variantId, count: sql<number>`count(*)::int` })
+    .from(restockAlerts)
+    .innerJoin(storeVariants, eq(storeVariants.id, restockAlerts.variantId))
+    .where(eq(storeVariants.productId, product.id))
+    .groupBy(restockAlerts.variantId),
+  mediaLibrary(),
+]);
+const waitingOf = new Map(waiting.map((row) => [row.variantId, row.count]));
+const REASON_LABEL: Record<string, string> = { ...MANUAL_REASON_LABEL, reserve: "Reserva de orçamento", release: "Liberação de reserva", sale: "Venda" };
+---
+
+<Admin title={product.name} flash={problem ? { kind: "error", text: problem } : flashFrom(Astro.url)}>
+  <StoreTabs />
+  <p><a href="/admin/loja/produtos">← Voltar aos produtos</a> · <a href={`/loja/produto/${product.slug}`} target="_blank">Ver na loja</a></p>
+
+  <form method="post" enctype="multipart/form-data" class="form-grid panel">
+    <input type="hidden" name="intent" value="product" />
+    <h2>Ficha do rótulo</h2>
+    <div class="form-grid form-grid--2">
+      <Field label="Nome" name="name" value={values.name} error={errors.name} required maxlength={120} />
+      <Field label="Linha" name="line" value={values.line} error={errors.line} required maxlength={60} />
+      <Field label="Madeira" name="wood" value={values.wood} error={errors.wood} maxlength={60} />
+      <Field label="Ordem de exibição" name="sortOrder" type="number" value={values.sortOrder} error={errors.sortOrder} required />
+    </div>
+    <Field label="Descrição" name="description" type="textarea" rows={4} value={values.description} error={errors.description} required maxlength={1200} />
+    <div class="form-grid form-grid--2">
+      <Field label="Aroma (separado por vírgulas)" name="aroma" value={values.aroma} error={errors.aroma} />
+      <Field label="Sabor (separado por vírgulas)" name="flavor" value={values.flavor} error={errors.flavor} />
+      <Field label="Harmonização (separada por vírgulas)" name="pairing" value={values.pairing} error={errors.pairing} />
+    </div>
+    <MediaPicker label="Foto da garrafa" name="photoId" value={photoId} library={library} error={errors.photoId} />
+    <Field label="Publicado na loja" name="published" type="checkbox" value={values.published === "on"} />
+    <p class="muted-small">
+      Fonte: {product.sourceUrl ? <a href={product.sourceUrl} target="_blank" rel="noopener">catálogo do parceiro</a> : "sem endereço"}, conferida em {product.sourceCheckedAt ?? "–"}.
+    </p>
+    <div class="form-actions"><button class="button button--small" type="submit">Salvar ficha</button></div>
+  </form>
+
+  {
+    variants.map((variant) => {
+      const free = variant.onHand === null ? null : variant.onHand - variant.reserved;
+      const waitingCount = waitingOf.get(variant.id) ?? 0;
+      return (
+        <section class="panel">
+          <div class="toolbar">
+            <h2>
+              {variant.sku} · {variant.volumeMl} mL
+            </h2>
+            <span class="muted-small">
+              estoque {variant.onHand ?? "não contado"} · reservado {variant.reserved} · livre {free ?? "–"}
+              {variant.minimum !== null && free !== null && free <= variant.minimum && " · no mínimo"}
+            </span>
+          </div>
+          <form method="post" class="form-grid">
+            <input type="hidden" name="intent" value="variant" />
+            <input type="hidden" name="variantId" value={variant.id} />
+            <div class="form-grid form-grid--2">
+              <div class="field">
+                <label for={`price-${variant.id}`}>Preço da loja (R$)</label>
+                <input type="hidden" name="shownPrice" value={centsToInput(variant.priceCents)} />
+                <input id={`price-${variant.id}`} name="price" inputmode="decimal" value={centsToInput(variant.priceCents)} placeholder="sem preço" disabled={!canPrice} />
+                <p class="field-hint">
+                  Referência do parceiro: {variant.partnerPriceCents === null ? "não informada" : formatMoney(variant.partnerPriceCents)}
+                  {variant.priceConfirmedAt && `; confirmado em ${formatShortDateTime(variant.priceConfirmedAt)}`}
+                  {!canPrice && ". Só a administração altera preços."}
+                </p>
+              </div>
+              <div class="field">
+                <label for={`minimum-${variant.id}`}>Estoque mínimo</label>
+                <input id={`minimum-${variant.id}`} name="minimum" type="number" min="0" value={variant.minimum ?? ""} />
+              </div>
+              <div class="field">
+                <label for={`weight-${variant.id}`}>Peso embalado (g)</label>
+                <input id={`weight-${variant.id}`} name="weightG" type="number" min="0" value={variant.weightG ?? ""} />
+              </div>
+              <div class="field">
+                <label for={`width-${variant.id}`}>Largura (cm)</label>
+                <input id={`width-${variant.id}`} name="widthCm" type="number" min="0" value={variant.widthCm ?? ""} />
+              </div>
+              <div class="field">
+                <label for={`height-${variant.id}`}>Altura (cm)</label>
+                <input id={`height-${variant.id}`} name="heightCm" type="number" min="0" value={variant.heightCm ?? ""} />
+              </div>
+              <div class="field">
+                <label for={`length-${variant.id}`}>Comprimento (cm)</label>
+                <input id={`length-${variant.id}`} name="lengthCm" type="number" min="0" value={variant.lengthCm ?? ""} />
+              </div>
+            </div>
+            <label class="check">
+              <input type="checkbox" name="sellable" checked={variant.sellable} />
+              <span>À venda na loja{variant.sourceAvailable === false && " (o parceiro informa indisponível)"}</span>
+            </label>
+            <div class="form-actions">
+              <button class="button button--ghost button--small" type="submit">
+                Salvar SKU
+              </button>
+            </div>
+          </form>
+          <form method="post" class="form-grid stock">
+            <input type="hidden" name="intent" value="stock" />
+            <input type="hidden" name="variantId" value={variant.id} />
+            <div class="form-grid form-grid--2">
+              <div class="field">
+                <label for={`reason-${variant.id}`}>Movimento de estoque</label>
+                <select id={`reason-${variant.id}`} name="reason">
+                  {Object.entries(MANUAL_REASON_LABEL).map(([value, label]) => (
+                    <option value={value}>{label}</option>
+                  ))}
+                </select>
+              </div>
+              <div class="field">
+                <label for={`quantity-${variant.id}`}>Garrafas (na contagem, o total apurado)</label>
+                <input id={`quantity-${variant.id}`} name="quantity" type="number" min="0" max="100000" required />
+              </div>
+              <div class="field">
+                <label for={`note-${variant.id}`}>Observação</label>
+                <input id={`note-${variant.id}`} name="note" maxlength="300" placeholder="Nota fiscal, conferência, motivo" />
+              </div>
+            </div>
+            <div class="form-actions">
+              <button class="button button--ghost button--small" type="submit">
+                Registrar movimento
+              </button>
+            </div>
+          </form>
+          {waitingCount > 0 && (
+            <form method="post" class="form-actions">
+              <input type="hidden" name="intent" value="restock" />
+              <input type="hidden" name="variantId" value={variant.id} />
+              <span class="muted-small">{waitingCount} pessoa(s) aguardam o aviso de reposição.</span>
+              <button class="button button--small" type="submit" disabled={!variant.sellable || free === null || free <= 0}>
+                Enviar avisos de reposição
+              </button>
+            </form>
+          )}
+        </section>
+      );
+    })
+  }
+
+  <section class="panel">
+    <h2>Últimos movimentos</h2>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Data</th><th>SKU</th><th>Movimento</th><th class="num">Estoque</th><th class="num">Reservado</th><th>Pedido</th><th>Por</th><th>Observação</th></tr></thead>
+        <tbody>
+          {
+            movements.length === 0 ? (
+              <tr><td colspan="8">Nenhum movimento registrado.</td></tr>
+            ) : (
+              movements.map(({ movement, sku, author, orderCode, orderId }) => (
+                <tr>
+                  <td>{formatShortDateTime(movement.createdAt)}</td>
+                  <td>{sku}</td>
+                  <td>{REASON_LABEL[movement.reason]}</td>
+                  <td class="num">{movement.onHandDelta > 0 ? `+${movement.onHandDelta}` : movement.onHandDelta || "–"}</td>
+                  <td class="num">{movement.reservedDelta > 0 ? `+${movement.reservedDelta}` : movement.reservedDelta || "–"}</td>
+                  <td>{orderCode ? <a href={`/admin/loja/pedidos/${orderId}`}>{orderCode}</a> : "–"}</td>
+                  <td>{author ?? "automático"}</td>
+                  <td>{movement.note ?? ""}</td>
+                </tr>
+              ))
+            )
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</Admin>
+
+<style>
+  .stock {
+    margin-top: var(--space-s);
+    padding-top: var(--space-s);
+    border-top: 1px solid var(--cream-200);
+  }
+</style>

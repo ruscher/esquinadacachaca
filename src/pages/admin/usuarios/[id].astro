@@ -23,7 +23,7 @@ if (Astro.request.method === "POST") {
   if (intent === "update") {
     const role = String(form.get("role") ?? "");
     const active = form.get("active") === "on";
-    if (!(role in ROLE_LABELS)) error = "Papel inválido.";
+    if (!Object.hasOwn(ROLE_LABELS, role)) error = "Papel inválido.";
     else if (isSelf && (role !== "admin" || !active)) error = "Você não pode remover o próprio acesso de administração.";
     else {
       await db

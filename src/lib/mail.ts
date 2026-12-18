@@ -52,6 +52,16 @@ export async function sendMailWithin(message: Message, ms: number): Promise<bool
   }
 }
 
+/** Like `sendMailWithin`, for notices whose failure must not fail the request: a refused send is logged and reads as false. */
+export async function trySendMailWithin(message: Message, ms: number, label: string): Promise<boolean> {
+  try {
+    return await sendMailWithin(message, ms);
+  } catch (error) {
+    console.error(`${label} e-mail failed: ${(error as Error).message}`);
+    return false;
+  }
+}
+
 /** Sends a short branded message; every text is escaped, so callers pass plain text. */
 export async function sendMail({ to, subject, paragraphs, action, replyTo }: Message): Promise<void> {
   const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#f5f0e6;font-family:Arial,Helvetica,sans-serif;color:#242820">

@@ -1,4 +1,5 @@
 ---
+import { ageProvider } from "../lib/age-gate";
 import { whatsappLink } from "../lib/settings";
 import Icon from "./Icon.astro";
 import Logo from "./Logo.astro";
@@ -17,6 +18,8 @@ const NAV = [
   { href: "/agenda", label: "Agenda" },
   { href: "/clube", label: "Clube" },
   { href: "/pingou-noticia", label: "Pingou Notícia" },
+  // The store opens only where an age check can run.
+  ...(ageProvider() ? [{ href: "/loja", label: "Loja" }] : []),
   { href: "/contato", label: "Contato" },
 ];
 const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`);

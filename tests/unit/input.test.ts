@@ -35,7 +35,7 @@ describe("money", () => {
     expect(parseMoney(input)).toBe(cents);
   });
 
-  test.each(["", "abc", "1,234", "-5", "1.2.3,4,5"])("refuses %s", (input) => {
+  test.each(["", "abc", "1,234", "-5", "1.2.3,4,5", "1.000.000,00", "99999999999"])("refuses %s", (input) => {
     expect(parseMoney(input)).toBeNull();
   });
 

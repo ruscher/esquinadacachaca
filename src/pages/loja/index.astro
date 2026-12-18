@@ -1,0 +1,162 @@
+---
+import BottleCard from "../../components/store/BottleCard.astro";
+import StoreBar from "../../components/store/StoreBar.astro";
+import Base from "../../layouts/Base.astro";
+import { filterCatalog, readFilters, storeCatalog, WITHOUT_WOOD, woodOf } from "../../lib/store";
+
+const catalog = await storeCatalog();
+const filters = readFilters(Astro.url);
+const products = filterCatalog(catalog, filters);
+const unique = (values: string[]) => [...new Set(values)].sort((a, b) => a.localeCompare(b, "pt-BR"));
+const partnerOptions = [...new Map(catalog.flatMap((product) => (product.partnerSlug ? [[product.partnerSlug, product.partnerName] as const] : []))).entries()];
+const woods = unique(catalog.map(woodOf)).sort((a, b) => Number(a === WITHOUT_WOOD) - Number(b === WITHOUT_WOOD));
+const lines = unique(catalog.map((product) => product.line));
+const volumes = [...new Set(catalog.flatMap((product) => product.variants.map((variant) => variant.volumeMl)))].sort((a, b) => a - b);
+const filtered = Astro.url.search.length > 1;
+const back = `/loja${Astro.url.search}`;
+---
+
+<Base title="Loja" description="Rótulos selecionados pela Esquina da Cachaça, com pedido sem pagamento online." noindex cacheable={false}>
+  <StoreBar />
+  <section class="section section--tight surface-cream store-intro">
+    <div class="container">
+      <p class="eyebrow">Loja da Esquina</p>
+      <h1 class="heading-xl">Cachaças dos nossos parceiros</h1>
+      <p class="lead">Você pode enviar seu pedido agora. A equipe vai conferir a disponibilidade e o frete. Nenhum valor será cobrado.</p>
+    </div>
+  </section>
+
+  <section class="section section--tight surface-white">
+    <div class="container store">
+      <form class="filters" method="get" action="/loja" role="search" aria-label="Buscar e filtrar rótulos">
+        <div class="field">
+          <label for="q">Buscar</label>
+          <input id="q" name="q" type="search" value={filters.query} placeholder="Ex.: jatobá, canela, churrasco" />
+        </div>
+        <div class="field">
+          <label for="parceiro">Produtor</label>
+          <select id="parceiro" name="parceiro">
+            <option value="">Todos</option>
+            {partnerOptions.map(([slug, name]) => <option value={slug} selected={filters.partner === slug}>{name}</option>)}
+          </select>
+        </div>
+        <div class="field">
+          <label for="madeira">Madeira</label>
+          <select id="madeira" name="madeira">
+            <option value="">Todas</option>
+            {woods.map((wood) => <option selected={filters.wood === wood}>{wood}</option>)}
+          </select>
+        </div>
+        <div class="field">
+          <label for="linha">Linha</label>
+          <select id="linha" name="linha">
+            <option value="">Todas</option>
+            {lines.map((line) => <option selected={filters.line === line}>{line}</option>)}
+          </select>
+        </div>
+        <div class="field">
+          <label for="volume">Volume</label>
+          <select id="volume" name="volume">
+            <option value="">Todos</option>
+            {volumes.map((volume) => <option value={volume} selected={filters.volume === volume}>{volume} mL</option>)}
+          </select>
+        </div>
+        <div class="field">
+          <label for="ordem">Ordenar</label>
+          <select id="ordem" name="ordem">
+            <option value="relevance" selected={filters.sort === "relevance"}>Destaques</option>
+            <option value="name" selected={filters.sort === "name"}>Nome</option>
+            <option value="price-asc" selected={filters.sort === "price-asc"}>Menor preço</option>
+            <option value="price-desc" selected={filters.sort === "price-desc"}>Maior preço</option>
+            <option value="volume" selected={filters.sort === "volume"}>Maior volume</option>
+          </select>
+        </div>
+        <label class="check"><input type="checkbox" name="preco" value="confirmado" checked={filters.pricedOnly} /><span>Só preço confirmado</span></label>
+        <label class="check"><input type="checkbox" name="disponivel" value="1" checked={filters.availableOnly} /><span>Só disponíveis</span></label>
+        <div class="filters__actions">
+          <button class="button button--small" type="submit">Aplicar</button>
+          {filtered && <a class="text-link" href="/loja">Limpar filtros</a>}
+        </div>
+      </form>
+
+      <div class="results">
+        <div class="results__head">
+          <p role="status">{products.length} {products.length === 1 ? "rótulo" : "rótulos"}</p>
+          <form id="compare-form" method="get" action="/loja/comparar">
+            <button class="button button--ghost button--small" type="submit">Comparar selecionados (até 3)</button>
+          </form>
+        </div>
+        {
+          products.length > 0 ? (
+            <ul class="grid">
+              {products.map((product) => (
+                <li>
+                  <BottleCard product={product} back={back} volume={filters.volume} compare />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div class="empty">
+              <p class="lead">Nenhum rótulo com esses filtros.</p>
+              <a class="button" href="/loja">Ver todos os rótulos</a>
+            </div>
+          )
+        }
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .store-intro .container {
+    display: grid;
+    gap: var(--space-s);
+  }
+  .store {
+    display: grid;
+    gap: var(--space-l);
+  }
+  @media (min-width: 960px) {
+    .store {
+      grid-template-columns: 16rem 1fr;
+      align-items: start;
+    }
+  }
+  .filters {
+    display: grid;
+    gap: var(--space-s);
+    padding: var(--space-m);
+    background: var(--cream);
+    border-radius: var(--radius-m);
+  }
+  .filters__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-s);
+  }
+  .results {
+    display: grid;
+    gap: var(--space-m);
+  }
+  .results__head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-s);
+    font-weight: 700;
+  }
+  .grid {
+    display: grid;
+    gap: var(--space-m);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    padding: 0;
+    list-style: none;
+  }
+  .empty {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-s);
+  }
+</style>

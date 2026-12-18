@@ -212,6 +212,8 @@ export async function startFakeAsaas(port = 0): Promise<FakeAsaas> {
       return send(200, payment);
     }
     if (method === "GET" && path === "/__payments") return send(200, [...payments.values()]);
+    // Gateway calls only: control requests start with "/__".
+    if (method === "GET" && path === "/__calls") return send(200, { count: requests.filter((entry) => !entry.path.startsWith("/__")).length });
     return send(404, { errors: [{ code: "not_found", description: `${method} ${path}` }] });
   });
 

@@ -1,0 +1,50 @@
+---
+import Base from "../../../layouts/Base.astro";
+import { AgeCheckRefused, ageProvider, finishAgeCheck } from "../../../lib/age-gate";
+
+const provider = ageProvider();
+let outcome: "minor" | "refused" | "unavailable" = "unavailable";
+if (provider) {
+  try {
+    const result = await finishAgeCheck(Astro.cookies, provider, Astro.url, Astro.url.searchParams);
+    if (result !== "minor") return Astro.redirect(result, 303);
+    outcome = "minor";
+  } catch (error) {
+    if (!(error instanceof AgeCheckRefused) && !(error instanceof SyntaxError)) throw error;
+    outcome = "refused";
+  }
+}
+Astro.response.status = outcome === "minor" ? 403 : 400;
+---
+
+<Base title="Loja: verificação de idade" description="Resultado da verificação de idade da loja." noindex cacheable={false}>
+  <section class="section surface-cream">
+    <div class="container age">
+      <h1 class="heading-xl">{outcome === "minor" ? "Acesso restrito a maiores de 18 anos" : "Não foi possível confirmar sua idade"}</h1>
+      <p class="lead" role="alert">
+        {
+          outcome === "minor"
+            ? "A venda de bebidas alcoólicas é proibida para menores de 18 anos. O restante do site continua à disposição."
+            : "A verificação expirou ou não pôde ser validada. Tente de novo; nenhum dado foi guardado."
+        }
+      </p>
+      <p>
+        {outcome !== "minor" && <a class="button" href="/loja/idade">Tentar de novo</a>}
+        <a class="button button--ghost" href="/">Voltar para o site</a>
+      </p>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .age {
+    display: grid;
+    gap: var(--space-m);
+    max-width: 44rem;
+  }
+  p:has(.button) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-s);
+  }
+</style>

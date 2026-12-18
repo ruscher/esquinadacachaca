@@ -6,7 +6,7 @@ import MediaPicker from "../../../components/admin/MediaPicker.astro";
 import { db } from "../../../db";
 import { partners } from "../../../db/schema";
 import Admin from "../../../layouts/Admin.astro";
-import { guard, isUuid, redirectWithFlash } from "../../../lib/admin";
+import { guard, isForeignKeyViolation, isUuid, redirectWithFlash } from "../../../lib/admin";
 import { audit } from "../../../lib/audit";
 import { purgePublicPages } from "../../../lib/cache";
 import { parseForm } from "../../../lib/forms";
@@ -38,38 +38,49 @@ let values: Record<string, string> = existing
     }
   : { tier: "premium", sortOrder: "0", published: "on" };
 let errors: Record<string, string> = {};
+let deleteRefused = false;
 let logoId = existing?.logoId ?? null;
 
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
   if (form.get("intent") === "delete" && existing && form.get("confirm") === "on") {
-    await db.delete(partners).where(eq(partners.id, existing.id));
-    await audit(Astro, "partner.delete", "partner", existing.id, { name: existing.name });
-    await purgePublicPages(Astro);
-    return redirectWithFlash("/admin/parceiros", "removido");
-  }
-  const result = parseForm(form, schema);
-  values = result.values;
-  try {
-    logoId = await pickedMedia(form, "logoId", user.id, "parceiros");
-  } catch (error) {
-    if (!(error instanceof UploadError)) throw error;
-    errors.logoId = error.message;
-  }
-  if (result.ok && !errors.logoId) {
-    const row = { ...result.data, url: result.data.url || null, published: Boolean(result.data.published), logoId };
-    if (existing) {
-      await db.update(partners).set(row).where(eq(partners.id, existing.id));
-      await audit(Astro, "partner.update", "partner", existing.id);
-    } else {
-      const [created] = await db.insert(partners).values(row).returning({ id: partners.id });
-      await audit(Astro, "partner.create", "partner", created?.id ?? null);
+    try {
+      await db.delete(partners).where(eq(partners.id, existing.id));
+    } catch (error) {
+      // Store products keep their partner: hiding it is the way out.
+      if (!isForeignKeyViolation(error)) throw error;
+      deleteRefused = true;
     }
-    await purgePublicPages(Astro);
-    return redirectWithFlash("/admin/parceiros", existing ? "salvo" : "criado");
+    if (!deleteRefused) {
+      await audit(Astro, "partner.delete", "partner", existing.id, { name: existing.name });
+      await purgePublicPages(Astro);
+      return redirectWithFlash("/admin/parceiros", "removido");
+    }
+    Astro.response.status = 409;
+  } else {
+    const result = parseForm(form, schema);
+    values = result.values;
+    try {
+      logoId = await pickedMedia(form, "logoId", user.id, "parceiros");
+    } catch (error) {
+      if (!(error instanceof UploadError)) throw error;
+      errors.logoId = error.message;
+    }
+    if (result.ok && !errors.logoId) {
+      const row = { ...result.data, url: result.data.url || null, published: Boolean(result.data.published), logoId };
+      if (existing) {
+        await db.update(partners).set(row).where(eq(partners.id, existing.id));
+        await audit(Astro, "partner.update", "partner", existing.id);
+      } else {
+        const [created] = await db.insert(partners).values(row).returning({ id: partners.id });
+        await audit(Astro, "partner.create", "partner", created?.id ?? null);
+      }
+      await purgePublicPages(Astro);
+      return redirectWithFlash("/admin/parceiros", existing ? "salvo" : "criado");
+    }
+    if (!result.ok) errors = { ...result.errors, ...errors };
+    Astro.response.status = 422;
   }
-  if (!result.ok) errors = { ...result.errors, ...errors };
-  Astro.response.status = 422;
 }
 const library = await mediaLibrary();
 ---
@@ -105,6 +116,7 @@ const library = await mediaLibrary();
     existing && (
       <form method="post" class="panel">
         <input type="hidden" name="intent" value="delete" />
+        {deleteRefused && <p class="notice notice--error" role="alert">Este parceiro tem rótulos na loja e não pode ser removido. Desmarque "Publicado" para ocultá-lo.</p>}
         <label class="check"><input type="checkbox" name="confirm" required /><span>Confirmo a remoção definitiva deste parceiro.</span></label>
         <div class="form-actions"><button class="button button--danger button--small" type="submit">Remover</button></div>
       </form>

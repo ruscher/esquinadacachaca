@@ -1,0 +1,41 @@
+---
+import Base from "../../../layouts/Base.astro";
+import { ageProvider, simulator, simulatorCredential } from "../../../lib/age-gate";
+
+// Stands in for a real provider in tests and on the local preview; ageProvider() never returns it on Vercel.
+if (ageProvider() !== simulator) return Astro.rewrite("/404");
+const state = Astro.url.searchParams.get("state") ?? "";
+if (!/^[\w-]{20,64}$/.test(state)) return Astro.rewrite("/404");
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const target = new URL("/loja/idade/retorno", Astro.url);
+  target.searchParams.set("credential", simulatorCredential(state, Astro.url.origin, form.get("resultado") === "adulto"));
+  return Astro.redirect(target.toString(), 303);
+}
+---
+
+<Base title="Simulador de verificação de idade" description="Ambiente de teste." noindex cacheable={false}>
+  <section class="section surface-cream">
+    <div class="container sim">
+      <p class="notice notice--warning">Ambiente de teste: este simulador substitui o provedor de verificação e não existe em produção.</p>
+      <h1 class="heading-xl">Simulador de verificação</h1>
+      <form method="post" class="sim__actions">
+        <button class="button" type="submit" name="resultado" value="adulto">Simular maior de 18</button>
+        <button class="button button--ghost" type="submit" name="resultado" value="menor">Simular menor de 18</button>
+      </form>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .sim {
+    display: grid;
+    gap: var(--space-m);
+    max-width: 44rem;
+  }
+  .sim__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-s);
+  }
+</style>
