@@ -1,6 +1,6 @@
 # Histórico de alterações
 
-## Próxima versão (ramo `loja`, não publicada)
+## 1.2.0 (18/12/2026)
 
 - Loja em `/loja` com os 10 rótulos da Remedin: vitrine com busca, filtros e comparação, ficha por volume, carrinho, envio de solicitação sem pagamento, recibo com protocolo e acompanhamento por link pessoal.
 - Acesso à loja só após verificação de idade por provedor; sem provedor configurado a loja fica fechada e os links somem do site.

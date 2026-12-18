@@ -41,7 +41,7 @@ O endereço previsto para os pedidos é o da Remedin (`joao@remedincachaca.com`)
 
 ## Publicação
 
-A loja está no ramo `loja` e não foi publicada. Ao mesclar na `main`, a Vercel publica e o build:
+A loja foi publicada na versão 1.2.0, fechada ao público. Ao mesclar na `main`, a Vercel publica e o build:
 
 1. aplica a migração `0001_store` no banco de produção (crie antes um ponto de restauração no Neon, ver `03-dados-e-estoque.md`);
 2. roda o seed: cria a configuração `store`, liga a Remedin ao `slug` `cachaca-remedin` e importa o catálogo uma vez, sem preços.

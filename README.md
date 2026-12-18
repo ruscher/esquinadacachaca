@@ -1,6 +1,6 @@
 # Esquina da Cachaça
 
-Site e painel da Esquina da Cachaça, Centro Cultural Etílico (Brasília/DF): Astro 7 renderizado no servidor, PostgreSQL, pagamentos pelo Asaas, hospedagem na Vercel. Versão 1.1.1 ([histórico](docs/21-CHANGELOG.md)). Documentação completa em [`docs/`](docs/).
+Site e painel da Esquina da Cachaça, Centro Cultural Etílico (Brasília/DF): Astro 7 renderizado no servidor, PostgreSQL, pagamentos pelo Asaas, hospedagem na Vercel. Versão 1.2.0 ([histórico](docs/21-CHANGELOG.md)). Documentação completa em [`docs/`](docs/).
 
 ## Rodar localmente
 

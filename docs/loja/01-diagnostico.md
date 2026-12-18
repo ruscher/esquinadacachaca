@@ -1,6 +1,6 @@
 # Loja: diagnóstico e decisões
 
-Ponto de partida: `main` na versão 1.1.1 (merge 486eb95), em produção na Vercel com banco Neon. A loja foi desenvolvida no ramo `loja` e **não foi publicada**.
+Ponto de partida: `main` na versão 1.1.1 (merge 486eb95), em produção na Vercel com banco Neon. A loja foi desenvolvida no ramo `loja` e publicada na versão 1.2.0, fechada ao público até haver provedor de verificação de idade.
 
 ## O que a loja faz nesta fase
 

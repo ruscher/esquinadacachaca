@@ -1,6 +1,6 @@
 # Loja: testes e entrega
 
-Situação em 17/12/2026, ramo `loja`. Nada foi publicado em produção.
+Situação em 18/12/2026, versão 1.2.0. O código está em produção com a loja fechada ao público: sem provedor de verificação de idade, `/loja` não abre.
 
 ## Como reproduzir
 
@@ -110,6 +110,6 @@ Para receber pedidos públicos (fase de solicitações):
 5. Prazo de guarda das solicitações definido (`05`).
 6. Destinatário de `STORE_ORDERS_EMAIL` confirmado e SMTP configurado. Sem SMTP a loja funciona, mas ninguém é avisado de novos pedidos.
 7. Foto da Orgânica Jatobá e preço da Defumada 200 mL com a Remedin (`02`).
-8. Autorização do dono para mesclar e publicar.
+8. Configurar `AGE_VERIFICATION_PROVIDER` na Vercel, o que abre a loja.
 
 Para pagamentos reais, além dos itens acima: conta PJ aprovada pelo Asaas para o segmento e a construção do caminho de pagamento descrito em `06`, que não foi iniciada.

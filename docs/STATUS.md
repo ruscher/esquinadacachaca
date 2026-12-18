@@ -1,6 +1,6 @@
 # Status
 
-Atualizado em 17/12/2026. Versão 1.1.1.
+Atualizado em 18/12/2026. Versão 1.2.0.
 
 | Área                                                     | Situação                                                                     |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -21,7 +21,7 @@ Atualizado em 17/12/2026. Versão 1.1.1.
 | [Implementação](fotografias/03-implementacao.md) | Concluída                                   |
 | [Validação](fotografias/04-validacao.md)         | Concluída; WebKit não testado neste sistema |
 
-## Loja (`/loja`, ramo `loja`, não publicada)
+## Loja (`/loja`, publicada na 1.2.0, fechada ao público)
 
 | Etapa                                                           | Situação                                                                   |
 | --------------------------------------------------------------- | -------------------------------------------------------------------------- |
