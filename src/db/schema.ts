@@ -485,17 +485,6 @@ export const storeCarts = pgTable("store_carts", {
   updatedAt: updatedAt(),
 });
 
-/** An age check passed through a provider, bound to the visitor's cookie; only the outcome is kept. */
-export const ageVerifications = pgTable("age_verifications", {
-  // SHA-256 of the cookie token.
-  id: text().primaryKey(),
-  provider: text().notNull(),
-  // Hash of the provider's credential id: a credential is accepted once.
-  credentialHash: text("credential_hash").notNull().unique(),
-  verifiedAt: at("verified_at").notNull(),
-  expiresAt: at("expires_at").notNull(),
-});
-
 // received -> reviewing -> (awaiting_info) -> quoted -> accepted; cancelled or expired close it.
 export const storeOrderStatus = pgEnum("store_order_status", ["received", "reviewing", "awaiting_info", "quoted", "accepted", "cancelled", "expired"]);
 export const fulfillment = pgEnum("fulfillment", ["pickup", "delivery"]);
@@ -535,8 +524,11 @@ export const storeOrders = pgTable(
     acceptedAt: at("accepted_at"),
     termsVersion: text("terms_version").notNull(),
     termsAcceptedAt: at("terms_accepted_at").notNull(),
-    ageProvider: text("age_provider").notNull(),
-    ageVerifiedAt: at("age_verified_at").notNull(),
+    // The team checks this pair against the Receita Federal before quoting; shown only in the panel.
+    customerCpf: text("customer_cpf").notNull(),
+    customerBirthDate: date("customer_birth_date").notNull(),
+    ageCheckedAt: at("age_checked_at"),
+    ageCheckedBy: uuid("age_checked_by").references(() => users.id, { onDelete: "set null" }),
     marketingConsent: boolean("marketing_consent").notNull().default(false),
     notifiedAt: at("notified_at"),
     notifyAttempts: integer("notify_attempts").notNull().default(0),
@@ -549,6 +541,7 @@ export const storeOrders = pgTable(
     check("store_orders_contact", sql`${t.contactEmail} is not null or ${t.contactPhone} is not null`),
     check("store_orders_delivery_address", sql`${t.fulfillment} = 'pickup' or (${t.postalCode} is not null and ${t.address} is not null)`),
     check("store_orders_unpaid", sql`${t.paymentStatus} = 'not_started' and ${t.shipmentStatus} = 'not_started'`),
+    check("store_orders_age_checked", sql`${t.status} not in ('quoted', 'accepted') or ${t.ageCheckedAt} is not null`),
   ],
 );
 
@@ -585,20 +578,6 @@ export const storeOrderEvents = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("store_order_events_order_idx").on(t.orderId, t.createdAt)],
-);
-
-export const restockAlerts = pgTable(
-  "restock_alerts",
-  {
-    id: uuid().primaryKey().defaultRandom(),
-    variantId: uuid("variant_id")
-      .notNull()
-      .references(() => storeVariants.id, { onDelete: "cascade" }),
-    email: text().notNull(),
-    consentVersion: text("consent_version").notNull(),
-    createdAt: createdAt(),
-  },
-  (t) => [uniqueIndex("restock_alerts_variant_email_idx").on(t.variantId, t.email)],
 );
 
 /** Delivery table kept by the store: a postal code range, a weight ceiling, a price and a lead time. */

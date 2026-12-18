@@ -1,14 +1,13 @@
 ---
+import { STORE_OPEN } from "astro:env/server";
 import Icon from "../components/Icon.astro";
 import PageHero from "../components/PageHero.astro";
 import Picture from "../components/Picture.astro";
 import Base from "../layouts/Base.astro";
-import { ageProvider } from "../lib/age-gate";
 import { getPartners } from "../lib/content";
 import { getSetting, whatsappLink } from "../lib/settings";
 
 const [partners, site] = await Promise.all([getPartners(), getSetting("site")]);
-const storeOpen = ageProvider() !== null;
 const TIERS = [
   { key: "extra_premium", label: "Extra Premium" },
   { key: "premium", label: "Premium" },
@@ -37,7 +36,7 @@ const TIERS = [
                     <div>
                       <h3 class="partner__name">{partner.url ? <a href={partner.url} rel="noopener" target="_blank">{partner.name}</a> : partner.name}</h3>
                       <p class="muted">{partner.description}</p>
-                      {storeOpen && partner.slug && <a class="text-link" href={`/loja/parceiros/${partner.slug}`}>Ver rótulos na loja</a>}
+                      {STORE_OPEN && partner.slug && <a class="text-link" href={`/loja/parceiros/${partner.slug}`}>Ver rótulos na loja</a>}
                     </div>
                   </li>
                 ))}

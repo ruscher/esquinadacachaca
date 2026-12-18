@@ -1,8 +1,8 @@
 ---
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import StoreTabs from "../../../../components/admin/StoreTabs.astro";
 import { db } from "../../../../db";
-import { partners, restockAlerts, storeProducts, storeVariants } from "../../../../db/schema";
+import { partners, storeProducts, storeVariants } from "../../../../db/schema";
 import Admin from "../../../../layouts/Admin.astro";
 import { flashFrom, guard } from "../../../../lib/admin";
 import { formatMoney } from "../../../../lib/format";
@@ -10,16 +10,14 @@ import { formatMoney } from "../../../../lib/format";
 const user = guard(Astro, "store");
 if (user instanceof Response) return user;
 
-const [products, variants, waiting] = await Promise.all([
+const [products, variants] = await Promise.all([
   db
     .select({ product: storeProducts, partner: partners.name })
     .from(storeProducts)
     .innerJoin(partners, eq(partners.id, storeProducts.partnerId))
     .orderBy(asc(storeProducts.sortOrder), asc(storeProducts.name)),
   db.select().from(storeVariants).orderBy(asc(storeVariants.volumeMl)),
-  db.select({ variantId: restockAlerts.variantId, count: sql<number>`count(*)::int` }).from(restockAlerts).groupBy(restockAlerts.variantId),
 ]);
-const waitingOf = new Map(waiting.map((row) => [row.variantId, row.count]));
 const free = (variant: (typeof variants)[number]) => (variant.onHand === null ? null : variant.onHand - variant.reserved);
 const low = variants.filter((variant) => {
   const available = free(variant);
@@ -50,7 +48,7 @@ const low = variants.filter((variant) => {
         <div class="table-wrap">
           <table class="table">
             <thead>
-              <tr><th>SKU</th><th class="num">Volume</th><th class="num">Referência do parceiro</th><th class="num">Preço da loja</th><th>Venda</th><th class="num">Em estoque</th><th class="num">Reservado</th><th class="num">Livre</th><th class="num">Avisos aguardando</th></tr>
+              <tr><th>SKU</th><th class="num">Volume</th><th class="num">Referência do parceiro</th><th class="num">Preço da loja</th><th>Venda</th><th class="num">Em estoque</th><th class="num">Reservado</th><th class="num">Livre</th></tr>
             </thead>
             <tbody>
               {variants
@@ -65,7 +63,6 @@ const low = variants.filter((variant) => {
                     <td class="num">{variant.onHand ?? "não contado"}</td>
                     <td class="num">{variant.reserved}</td>
                     <td class="num">{free(variant) ?? "–"}</td>
-                    <td class="num">{waitingOf.get(variant.id) ?? 0}</td>
                   </tr>
                 ))}
             </tbody>

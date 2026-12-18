@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { normalizeTaxId } from "../../src/lib/checkout";
 import { toCsv } from "../../src/lib/csv";
 import { centsToInput, parseMoney, slugify } from "../../src/lib/format";
 import { plainText, renderRichText } from "../../src/lib/richtext";
+import { normalizeTaxId } from "../../src/lib/tax-id";
 
 describe("taxpayer ids", () => {
   // Valid ids computed by hand with the Receita Federal check-digit rules; the

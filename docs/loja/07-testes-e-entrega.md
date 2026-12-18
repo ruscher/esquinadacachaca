@@ -1,6 +1,6 @@
 # Loja: testes e entrega
 
-Situação em 18/12/2026, versão 1.2.0. O código está em produção com a loja fechada ao público: sem provedor de verificação de idade, `/loja` não abre.
+Situação em 18/12/2026, versão 1.3.0. A maioridade é conferida pela equipe pelo CPF; a loja abre ao público com `STORE_OPEN=true`.
 
 ## Como reproduzir
 
@@ -8,11 +8,11 @@ Situação em 18/12/2026, versão 1.2.0. O código está em produção com a loj
 docker compose up -d db                     # PostgreSQL local (as suítes recriam esquina_test e esquina_e2e)
 pnpm lint && pnpm check                     # Biome e astro check
 pnpm test                                   # unidade e integração
-pnpm test:e2e                               # build + Playwright (loja aberta pelo simulador, Asaas falso)
+pnpm test:e2e                               # build + Playwright (loja aberta, Asaas falso)
 pnpm exec playwright test tests/e2e/store.spec.ts   # só a loja, depois de um build
 ```
 
-Prévia com a loja aberta: `PREVIEW_AGE_PROVIDER=simulator docker compose --profile site up -d --build` (ver README). Painel: crie um administrador com `create-admin` e entre em **Loja**.
+Prévia com a loja aberta: `PREVIEW_STORE_OPEN=true docker compose --profile site up -d --build` (ver README). Painel: crie um administrador com `create-admin` e entre em **Loja**.
 
 ## Resultados
 
@@ -20,7 +20,7 @@ Prévia com a loja aberta: `PREVIEW_AGE_PROVIDER=simulator docker compose --prof
 | ------------------------------------------------ | ------------------------------------------- |
 | `pnpm lint` (Biome)                              | sem erros                                   |
 | `pnpm check` (astro check)                       | 0 erros, 0 avisos                           |
-| `pnpm test`                                      | 139 de 139                                  |
+| `pnpm test`                                      | 147 de 147                                  |
 | Playwright: chromium, celular (Pixel 7), firefox | 67 de 67                                    |
 | Playwright: WebKit                               | não executado (falta `libicu74` no sistema) |
 | axe WCAG 2.2 AA nas telas da loja                | sem violações (chromium e firefox)          |
@@ -28,26 +28,25 @@ Prévia com a loja aberta: `PREVIEW_AGE_PROVIDER=simulator docker compose --prof
 
 ## O que os testes provam
 
-| Cenário                                                                                                                                          | Onde                         |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
-| Pedido do carrinho ao painel sem Asaas e sem SMTP; protocolo consultável após recarregar; zero chamadas ao gateway com a chave do Asaas definida | `tests/e2e/store.spec.ts`    |
-| Item com preço e item sem preço no mesmo pedido: subtotal conhecido, pendências, nenhum total                                                    | e2e e `store-orders.test.ts` |
-| Mudança de preço durante a revisão e revisão forjada: nova revisão                                                                               | `store-orders.test.ts`       |
-| Item retirado da venda não entra no pedido                                                                                                       | `store-orders.test.ts`       |
-| Mesmo envio repetido, inclusive em paralelo: um só pedido                                                                                        | `store-orders.test.ts`       |
-| Dois orçamentos disputando a última garrafa: uma reserva                                                                                         | `store-orders.test.ts`       |
-| Cancelamento em dobro e expiração: reserva devolvida uma vez                                                                                     | `store-orders.test.ts`       |
-| Orçamento vencido expira e não pode ser aceito                                                                                                   | `store-orders.test.ts`       |
-| Orçamento renovado depois da leitura da expiração não expira; interesse confirmado também vence e libera a reserva                               | `store-orders.test.ts`       |
-| Aprovação de preço recusada se o preço da loja ou o de referência mudou desde a prévia                                                           | `store-orders.test.ts`       |
-| Parceiro oculto: carrinho antigo não envia seus rótulos; aviso de reposição recusado enquanto o rótulo aparece indisponível                      | `store-orders.test.ts`       |
-| Link pessoal aberto antes da verificação de idade: o token sai da URL e o pedido abre depois da verificação                                      | e2e                          |
-| Maioridade: ausente, forjada, de outro site, de outro estado, vencida, reutilizada, menor de idade                                               | `store-orders.test.ts` e e2e |
-| Na Vercel o simulador fica desligado e uma verificação feita por ele não abre a loja                                                             | `store-orders.test.ts`       |
-| Protocolo sem o token pessoal não abre o pedido                                                                                                  | `store-orders.test.ts` e e2e |
-| Painel: aprovar preço, contar estoque, orçar com reserva, cancelar e liberar; todas as telas da loja carregam                                    | e2e                          |
-| Limpeza de carrinhos e verificações vencidas                                                                                                     | `store-orders.test.ts`       |
-| Importação idempotente que preserva edições do painel                                                                                            | `store-catalog.test.ts`      |
+| Cenário                                                                                                                                                           | Onde                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Pedido do carrinho ao painel sem Asaas e sem SMTP; protocolo consultável após recarregar; zero chamadas ao gateway com a chave do Asaas definida                  | `tests/e2e/store.spec.ts`    |
+| Item com preço e item sem preço no mesmo pedido: subtotal conhecido, pendências, nenhum total                                                                     | e2e e `store-orders.test.ts` |
+| Mudança de preço durante a revisão e revisão forjada: nova revisão                                                                                                | `store-orders.test.ts`       |
+| Item retirado da venda não entra no pedido                                                                                                                        | `store-orders.test.ts`       |
+| Mesmo envio repetido, inclusive em paralelo: um só pedido                                                                                                         | `store-orders.test.ts`       |
+| Dois orçamentos disputando a última garrafa: uma reserva                                                                                                          | `store-orders.test.ts`       |
+| Cancelamento em dobro e expiração: reserva devolvida uma vez                                                                                                      | `store-orders.test.ts`       |
+| Orçamento vencido expira e não pode ser aceito                                                                                                                    | `store-orders.test.ts`       |
+| Orçamento renovado depois da leitura da expiração não expira; interesse confirmado também vence e libera a reserva                                                | `store-orders.test.ts`       |
+| Aprovação de preço recusada se o preço da loja ou o de referência mudou desde a prévia                                                                            | `store-orders.test.ts`       |
+| Parceiro oculto: carrinho antigo não envia seus rótulos                                                                                                           | `store-orders.test.ts`       |
+| Link pessoal aberto antes da entrada na loja: o token sai da URL e o pedido abre depois da entrada                                                                | e2e                          |
+| Maioridade: menor de 18 (inclusive 29 de fevereiro), data impossível, CPF inválido recusados no envio; sem conferência da equipe não há orçamento, nem pelo banco | `store-orders.test.ts` e e2e |
+| Protocolo sem o token pessoal não abre o pedido                                                                                                                   | `store-orders.test.ts` e e2e |
+| Painel: aprovar preço, contar estoque, orçar com reserva, cancelar e liberar; todas as telas da loja carregam                                                     | e2e                          |
+| Limpeza de carrinhos vencidos                                                                                                                                     | `store-orders.test.ts`       |
+| Importação idempotente que preserva edições do painel                                                                                                             | `store-catalog.test.ts`      |
 
 ## Capturas
 
@@ -80,13 +79,10 @@ A loja funciona sem JavaScript: filtros, volumes, carrinho e envio são links e 
 
 Para receber pedidos públicos (fase de solicitações):
 
-1. Provedor de verificação de idade contratado e adaptador escrito (`05`).
-2. Condições da solicitação incluídas nos Termos, com razão social e CNPJ, e validação jurídica (`05`).
-3. Preços aprovados e estoque contado pela equipe no painel.
-4. Tabela de frete ou decisão de abrir só com retirada.
-5. Prazo de guarda das solicitações definido (`05`).
-6. Destinatário de `STORE_ORDERS_EMAIL` confirmado e SMTP configurado. Sem SMTP a loja funciona, mas ninguém é avisado de novos pedidos.
-7. Foto da Orgânica Jatobá e preço da Defumada 200 mL com a Remedin (`02`).
-8. Escrever o adaptador do provedor contratado e configurar `AGE_VERIFICATION_PROVIDER` na Vercel com o identificador dele. Hoje só existe o simulador, recusado na Vercel.
+1. Validação jurídica da conferência de maioridade e texto do advogado em **Páginas → Termos**, com razão social, CNPJ, uso do CPF e prazo de guarda das solicitações (`05`).
+2. Email Sending da Cloudflare habilitado, variáveis SMTP e `STORE_ORDERS_EMAIL` na Vercel, destinatário verificado (`06`). Sem SMTP a loja funciona, mas ninguém é avisado de novos pedidos.
+3. `STORE_OPEN=true` na Vercel e nova publicação.
+
+Sem bloquear a abertura: contar o estoque no painel (saldo não contado vira "a confirmar"), tabela de frete (sem ela a entrega é orçada à mão), foto da Orgânica Jatobá e preço da Defumada 200 mL com a Remedin (`02`).
 
 Para pagamentos reais, além dos itens acima: conta PJ aprovada pelo Asaas para o segmento e a construção do caminho de pagamento descrito em `06`, que não foi iniciada.

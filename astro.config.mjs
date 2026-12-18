@@ -50,8 +50,8 @@ export default defineConfig({
       CONTACT_EMAIL: envField.string({ context: "server", access: "secret", default: "contato@esquinadacachacadf.com.br" }),
       BLOB_READ_WRITE_TOKEN: envField.string({ context: "server", access: "secret", optional: true }),
       UPLOAD_DIR: envField.string({ context: "server", access: "secret", default: ".data/uploads" }),
-      // Store: the age provider ("simulator" only outside Vercel) and the team inbox for requests.
-      AGE_VERIFICATION_PROVIDER: envField.string({ context: "server", access: "secret", optional: true }),
+      // Store: open to the public only when "true"; the team inbox for requests.
+      STORE_OPEN: envField.boolean({ context: "server", access: "secret", default: false }),
       STORE_ORDERS_EMAIL: envField.string({ context: "server", access: "secret", optional: true }),
     },
   },

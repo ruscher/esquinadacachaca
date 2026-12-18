@@ -1,5 +1,12 @@
 # Histórico de alterações
 
+## 1.3.0 (18/12/2026)
+
+- O pedido da loja exige nome completo, CPF e data de nascimento e recusa menores de 18 anos e CPF inválido.
+- O orçamento só sai depois que a equipe confere o CPF na Receita Federal e clica em "Maioridade conferida" no painel.
+- A entrada da loja é um aviso de venda só para maiores; a loja abre ao público com `STORE_OPEN=true`.
+- Foram removidos a confirmação por e-mail ao cliente e os avisos de reposição: o e-mail vai só para a equipe. Um rótulo esgotado oferece perguntar pelo WhatsApp.
+
 ## 1.2.0 (18/12/2026)
 
 - Loja em `/loja` com os 10 rótulos da Remedin: vitrine com busca, filtros e comparação, ficha por volume, carrinho, envio de solicitação sem pagamento, recibo com protocolo e acompanhamento por link pessoal.

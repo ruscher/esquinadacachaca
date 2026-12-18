@@ -1,14 +1,11 @@
 ---
-import { z } from "zod";
 import Picture from "../../../components/Picture.astro";
 import BottleCard from "../../../components/store/BottleCard.astro";
 import StoreBar from "../../../components/store/StoreBar.astro";
 import Base from "../../../layouts/Base.astro";
 import { safeReturn } from "../../../lib/age-gate";
 import { formatMoney } from "../../../lib/format";
-import { allowHit } from "../../../lib/rate-limit";
-import { subscribeRestock } from "../../../lib/restock";
-import { getSetting } from "../../../lib/settings";
+import { getSetting, whatsappLink } from "../../../lib/settings";
 import { MAX_QUANTITY, offerOf, similarProducts, storeCatalog, storeProduct, woodOf } from "../../../lib/store";
 import { normalizePostalCode, quoteShipping } from "../../../lib/store-orders";
 
@@ -20,25 +17,9 @@ const offers = product.variants.map((variant) => ({ variant, offer: offerOf(prod
 // Never pick an unavailable volume on the visitor's behalf.
 const selected = offers.find((entry) => entry.variant.volumeMl === requested) ?? offers.find((entry) => entry.offer.state !== "unavailable") ?? null;
 
-let alertState: "saved" | "invalid" | "limited" | null = null;
-if (Astro.request.method === "POST") {
-  const form = await Astro.request.formData();
-  const parsed = z
-    .object({ email: z.email().trim().toLowerCase().max(254), consent: z.literal("on"), variantId: z.uuid() })
-    .safeParse({ email: form.get("email"), consent: form.get("consent"), variantId: form.get("variantId") });
-  const variant = parsed.success ? product.variants.find((candidate) => candidate.id === parsed.data.variantId) : undefined;
-  if (!parsed.success || !variant) alertState = "invalid";
-  else if (!(await allowHit("restock", Astro.clientAddress, 10, 3600))) alertState = "limited";
-  else {
-    await subscribeRestock(variant.id, parsed.data.email);
-    alertState = "saved";
-  }
-  if (alertState !== "saved") Astro.response.status = alertState === "limited" ? 429 : 422;
-}
-
 const postal = normalizePostalCode(Astro.url.searchParams.get("cep") ?? "");
 const shipping = postal && selected ? await quoteShipping(postal, selected.variant.weightG) : null;
-const [store, catalog] = await Promise.all([getSetting("store"), storeCatalog()]);
+const [store, site, catalog] = await Promise.all([getSetting("store"), getSetting("site"), storeCatalog()]);
 const similar = similarProducts(product, catalog);
 const largest = product.picture?.variants.at(-1);
 const volumeLink = (volume: number) => {
@@ -101,24 +82,9 @@ const STATE_TEXT = { ready: "Disponível", quote: "Preço ou saldo a confirmar p
             ) : (
               <div class="alert-box">
                 <p class="buy__state" role="status">{selected ? `${selected.variant.volumeMl} mL indisponível no momento.` : "Nenhum volume disponível no momento."}</p>
-                {alertState === "saved" && <p class="notice" role="status">Pronto: avisaremos por e-mail quando voltar.</p>}
-                {alertState !== "saved" && !selected && <p>Escolha um volume acima para pedir o aviso de reposição.</p>}
-                {alertState !== "saved" && selected && (
-                  <form method="post" class="restock">
-                    <input type="hidden" name="variantId" value={selected.variant.id} />
-                    <div class="field">
-                      <label for="email">Avise-me quando voltar</label>
-                      <input id="email" name="email" type="email" autocomplete="email" required />
-                      {alertState === "invalid" && <p class="field-error">Informe um e-mail válido e aceite o aviso.</p>}
-                      {alertState === "limited" && <p class="field-error">Muitas tentativas. Tente mais tarde.</p>}
-                    </div>
-                    <label class="check">
-                      <input type="checkbox" name="consent" required />
-                      <span>Aceito receber um único e-mail quando este volume voltar; depois dele meu endereço é apagado. Para desistir antes, uso a página <a href="/contato">Contato</a>.</span>
-                    </label>
-                    <button class="button button--ghost" type="submit">Quero ser avisado</button>
-                  </form>
-                )}
+                <p>
+                  <a class="text-link" href={whatsappLink(site.whatsapp, `Olá! Quando volta ${product.name}?`)} rel="noopener" target="_blank">Pergunte pelo WhatsApp</a> quando este rótulo volta.
+                </p>
               </div>
             )
           }
@@ -259,7 +225,6 @@ const STATE_TEXT = { ready: "Disponível", quote: "Preço ou saldo a confirmar p
     color: var(--green-800);
   }
   .buy,
-  .restock,
   .alert-box {
     display: grid;
     gap: var(--space-s);

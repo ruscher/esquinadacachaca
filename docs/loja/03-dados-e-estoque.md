@@ -2,20 +2,18 @@
 
 ## Modelo
 
-Migração `database/migrations/0001_store.sql` (schema em `src/db/schema.ts`, seção Store). A única alteração em tabela existente é a coluna `partners.slug`, única e opcional.
+Migrações `database/migrations/0001_store.sql` e `0002_store_age_by_cpf.sql` (schema em `src/db/schema.ts`, seção Store). A única alteração em tabela existente é a coluna `partners.slug`, única e opcional.
 
-| Tabela               | Conteúdo                                                                                                        |
-| -------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `store_products`     | Rótulo: parceiro, identificador externo, slug, texto, madeira, teor, foto, publicação, ordem                    |
-| `store_variants`     | SKU: volume, preço de referência do parceiro, preço da loja, à venda, estoque, reservado, mínimo, peso, medidas |
-| `stock_movements`    | Razão de cada mudança de estoque ou reserva, com motivo, pedido e autor                                         |
-| `store_carts`        | Carrinho guardado no servidor; o navegador só tem o cookie, e o banco guarda o hash dele                        |
-| `age_verifications`  | Resultado da verificação de idade (provedor, data, validade, hash da credencial)                                |
-| `store_orders`       | Solicitação: protocolo, contato, recebimento, totais calculados no servidor, orçamento, termos aceitos          |
-| `store_order_items`  | Cópia do que o cliente viu ao enviar; mudanças posteriores no catálogo não a alteram                            |
-| `store_order_events` | Histórico de situações, com a mensagem que o cliente vê e o autor                                               |
-| `restock_alerts`     | Pedidos de aviso de reposição por SKU, com versão do consentimento; apagados quando o aviso sai                 |
-| `shipping_rates`     | Tabela de entrega: faixa de CEP, peso máximo, preço, prazo, ativa, bloqueada                                    |
+| Tabela               | Conteúdo                                                                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `store_products`     | Rótulo: parceiro, identificador externo, slug, texto, madeira, teor, foto, publicação, ordem                                 |
+| `store_variants`     | SKU: volume, preço de referência do parceiro, preço da loja, à venda, estoque, reservado, mínimo, peso, medidas              |
+| `stock_movements`    | Razão de cada mudança de estoque ou reserva, com motivo, pedido e autor                                                      |
+| `store_carts`        | Carrinho guardado no servidor; o navegador só tem o cookie, e o banco guarda o hash dele                                     |
+| `store_orders`       | Solicitação: protocolo, contato, CPF e nascimento, conferência de maioridade, recebimento, totais, orçamento, termos aceitos |
+| `store_order_items`  | Cópia do que o cliente viu ao enviar; mudanças posteriores no catálogo não a alteram                                         |
+| `store_order_events` | Histórico de situações, com a mensagem que o cliente vê e o autor                                                            |
+| `shipping_rates`     | Tabela de entrega: faixa de CEP, peso máximo, preço, prazo, ativa, bloqueada                                                 |
 
 ## Regras guardadas pelo banco
 
@@ -23,6 +21,7 @@ Migração `database/migrations/0001_store.sql` (schema em `src/db/schema.ts`, s
 - Estoque `null` significa "nunca contado"; o reservado nunca passa do estoque nem fica negativo.
 - Quantidade por item entre 1 e 24.
 - Pedido com contato (e-mail ou telefone) e, na entrega, com CEP e endereço.
+- Pedido orçado ou com interesse confirmado precisa da conferência de maioridade (`store_orders_age_checked`).
 - `payment_status` e `shipment_status` só aceitam `not_started`. A fase paga vai precisar de uma migração própria para liberar outros valores.
 
 ## Concorrência

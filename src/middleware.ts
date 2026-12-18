@@ -1,5 +1,5 @@
 import { defineMiddleware } from "astro:middleware";
-import { passedAgeCheck } from "./lib/age-gate";
+import { hasAdultStatement } from "./lib/age-gate";
 import { can, readSession } from "./lib/auth";
 import { orderForVisitor, rememberOrderLink } from "./lib/store-orders";
 
@@ -9,8 +9,8 @@ const SECOND_FACTOR_ROUTE = "/admin/entrar/verificacao";
 const ENROLL_ROUTE = "/admin/conta/2fa";
 const SIGN_OUT_ROUTE = "/admin/sair";
 const ACCOUNT_ROUTE = "/admin/conta";
-// Store routes reachable before the age check: the check itself.
-const AGE_ROUTES = new Set(["/loja/idade", "/loja/idade/retorno", "/loja/idade/simulador"]);
+// The store route reachable before the age statement: the statement itself.
+const AGE_ROUTE = "/loja/idade";
 
 /**
  * Authenticates every admin route and age-gates every store route by its route
@@ -39,10 +39,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isStore = pattern === "/loja" || pattern.startsWith("/loja/");
   if (isStore) {
     if (context.cache.enabled) context.cache.set(false);
-    context.locals.ageCheck = AGE_ROUTES.has(pattern) ? null : await passedAgeCheck(context.cookies);
-    if (!AGE_ROUTES.has(pattern) && !context.locals.ageCheck) {
+    if (pattern !== AGE_ROUTE && !hasAdultStatement(context.cookies)) {
       let back = context.url.pathname + context.url.search;
-      // An order link from the e-mail carries its access token; it moves into the cookie here so the age check never sees it.
+      // A private order link carries its access token; it moves into the cookie here so the age page never sees it.
       const linkToken = context.url.searchParams.get("t");
       if (pattern === "/loja/pedido/[code]" && linkToken) {
         const code = context.params.code ?? "";

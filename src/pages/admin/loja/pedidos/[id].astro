@@ -8,7 +8,16 @@ import Admin from "../../../../layouts/Admin.astro";
 import { flashFrom, guard, isUuid, redirectWithFlash } from "../../../../lib/admin";
 import { audit } from "../../../../lib/audit";
 import { brasiliaDate, centsToInput, formatMoney, formatShortDateTime, parseMoney } from "../../../../lib/format";
-import { changeStatus, expireQuotes, OPEN_STATUSES, type OrderStatus, quoteValidityDays, STATUS_LABEL, TransitionRefused } from "../../../../lib/store-orders";
+import {
+  changeStatus,
+  expireQuotes,
+  markAgeChecked,
+  OPEN_STATUSES,
+  type OrderStatus,
+  quoteValidityDays,
+  STATUS_LABEL,
+  TransitionRefused,
+} from "../../../../lib/store-orders";
 
 const user = guard(Astro, "store");
 if (user instanceof Response) return user;
@@ -27,6 +36,12 @@ if (Astro.request.method === "POST") {
     .trim()
     .slice(0, 1000);
   try {
+    if (intent === "age") {
+      if (form.get("confirm") !== "on") throw new TransitionRefused("Confirme que conferiu o CPF e a data de nascimento na Receita Federal.");
+      await markAgeChecked(order.id, user.id);
+      await audit(Astro, "store_order.age_checked", "store_order", order.id);
+      return redirectWithFlash(`/admin/loja/pedidos/${order.id}`, "salvo");
+    }
     let next: OrderStatus | null = null;
     let quote: Parameters<typeof changeStatus>[2]["quote"];
     if (intent === "review") next = "reviewing";
@@ -105,8 +120,11 @@ const suggestedGoods = items.every((item) => item.unitPriceCents !== null)
   : null;
 const validity = await quoteValidityDays();
 const isOpen = OPEN_STATUSES.includes(order.status) || order.status === "accepted";
-// An accepted quote can be renewed: same form, new validity.
-const canQuote = isOpen;
+// An accepted quote can be renewed: same form, new validity. No quote before the age check.
+const canQuote = isOpen && order.ageCheckedAt !== null;
+const ageCheckedBy = order.ageCheckedBy ? await db.query.users.findFirst({ where: eq(users.id, order.ageCheckedBy), columns: { name: true } }) : null;
+const cpf = order.customerCpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
+const birthDate = order.customerBirthDate.split("-").reverse().join("/");
 const address = order.address;
 ---
 
@@ -133,7 +151,6 @@ const address = order.address;
             : order.notifyAttempts === 0
               ? "não: o envio de e-mails não está configurado"
               : `não: ${order.notifyAttempts} tentativa(s) sem sucesso`}</dd></div>
-      <div><dt>Maioridade</dt><dd>verificada por {order.ageProvider} em {formatShortDateTime(order.ageVerifiedAt)}</dd></div>
       <div><dt>Termos</dt><dd>texto de {formatShortDateTime(new Date(order.termsVersion))}, aceitos em {formatShortDateTime(order.termsAcceptedAt)}</dd></div>
       <div><dt>Novidades por e-mail</dt><dd>{order.marketingConsent ? "aceitou" : "não aceitou"}</dd></div>
     </dl>
@@ -158,6 +175,29 @@ const address = order.address;
       }
     </dl>
     {order.note && <p><strong>Observação do cliente:</strong> {order.note}</p>}
+  </section>
+
+  <section class="panel">
+    <h2>Maioridade</h2>
+    <dl class="facts">
+      <div><dt>CPF</dt><dd>{cpf}</dd></div>
+      <div><dt>Nascimento</dt><dd>{birthDate}</dd></div>
+      <div><dt>Conferência</dt><dd>{order.ageCheckedAt ? `conferida por ${ageCheckedBy?.name ?? "usuário removido"} em ${formatShortDateTime(order.ageCheckedAt)}` : "a conferir"}</dd></div>
+    </dl>
+    {
+      !order.ageCheckedAt && isOpen && (
+        <form method="post" class="form-grid">
+          <input type="hidden" name="intent" value="age" />
+          <p class="muted-small">
+            Consulte o CPF com a data de nascimento na{" "}
+            <a href="https://servicos.receita.fazenda.gov.br/servicos/cpf/consultasituacao/consultapublica.asp" target="_blank" rel="noopener noreferrer">consulta pública da Receita Federal</a>.
+            Confira se o nome retornado é o do cliente e se a idade é de 18 anos ou mais. O orçamento só fica disponível depois disso; se não conferir, cancele o pedido.
+          </p>
+          <label class="check"><input type="checkbox" name="confirm" required /><span>Conferi na Receita Federal: o CPF pertence ao cliente, que tem 18 anos ou mais</span></label>
+          <div class="form-actions"><button class="button button--small" type="submit">Maioridade conferida</button></div>
+        </form>
+      )
+    }
   </section>
 
   <section class="panel">
