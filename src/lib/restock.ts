@@ -47,7 +47,10 @@ export async function sendRestockAlerts(variantId: string, origin: string): Prom
   const { variant } = row;
   const waiting = await db.select({ id: restockAlerts.id }).from(restockAlerts).where(eq(restockAlerts.variantId, variantId));
   let sent = 0;
+  // Each send waits up to 4 s: stop claiming well inside the 30 s function limit, so the rest wait for the next click.
+  const claimUntil = Date.now() + 20_000;
   for (const { id } of waiting) {
+    if (Date.now() > claimUntil) break;
     // Deleting first claims the row, so a second click or a slow send never mails anyone twice.
     const [alert] = await db.delete(restockAlerts).where(eq(restockAlerts.id, id)).returning();
     if (!alert) continue;

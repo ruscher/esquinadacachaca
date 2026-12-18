@@ -21,7 +21,8 @@ if (found && Astro.request.method === "POST") {
   const form = await Astro.request.formData();
   const intent = form.get("intent");
   try {
-    if (intent === "accept") await changeStatus(found.order.id, "accepted", { note: "Interesse confirmado pelo cliente." });
+    if (intent === "accept")
+      await changeStatus(found.order.id, "accepted", { note: "Interesse confirmado pelo cliente.", quotedAt: Number(form.get("quotedAt")) });
     else if (intent === "cancel" && form.get("confirm") === "on") await changeStatus(found.order.id, "cancelled", { note: "Cancelado pelo cliente." });
     else problem = "Confirme a ação antes de enviar.";
   } catch (error) {
@@ -65,7 +66,7 @@ const privateLink =
               </p>
             )}
 
-            {order.status === "quoted" && order.quoteValidUntil && (
+            {(order.status === "quoted" || order.status === "accepted") && order.quoteValidUntil && (
               <section class="panel quote" aria-labelledby="quote-title">
                 <h2 id="quote-title">Orçamento da equipe</h2>
                 <p>
@@ -77,11 +78,14 @@ const privateLink =
                 <p class="quote__total">Total: {formatMoney((order.quoteCents ?? 0) + (order.quoteShippingCents ?? 0))}</p>
                 {order.quoteNote && <p>{order.quoteNote}</p>}
                 <p class="muted">Válido até {formatDateTime(order.quoteValidUntil)}. Confirmar o interesse não gera cobrança nem conclui a compra: a equipe entra em contato com os próximos passos.</p>
-                <form method="post">
-                  <button class="button" type="submit" name="intent" value="accept">
-                    Confirmo meu interesse
-                  </button>
-                </form>
+                {order.status === "quoted" && (
+                  <form method="post">
+                    <input type="hidden" name="quotedAt" value={order.quotedAt?.getTime()} />
+                    <button class="button" type="submit" name="intent" value="accept">
+                      Confirmo meu interesse
+                    </button>
+                  </form>
+                )}
               </section>
             )}
 
@@ -117,7 +121,7 @@ const privateLink =
               </ol>
             </section>
 
-            {OPEN_STATUSES.includes(order.status) && (
+            {(OPEN_STATUSES.includes(order.status) || order.status === "accepted") && (
               <form method="post" class="panel cancel">
                 <label class="check">
                   <input type="checkbox" name="confirm" required />

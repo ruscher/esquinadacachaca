@@ -100,6 +100,8 @@ class DryRun extends Error {
   }
 }
 
+export class PartnerNotLinked extends Error {}
+
 /** Imports in one transaction; with `dryRun` the same work runs and is rolled back, so the report is exact. */
 export async function importCatalog(db: Database, catalog: Catalog, options: { dryRun: boolean }): Promise<ImportReport> {
   try {
@@ -220,7 +222,9 @@ async function importInto(db: Database, catalog: Catalog): Promise<ImportReport>
       .from(partners)
       .where(and(eq(partners.name, wanted.name), isNull(partners.slug)));
     if (named.length !== 1 || !named[0]) {
-      throw new Error(`No partner with slug "${wanted.slug}", and ${named.length} without a slug are named "${wanted.name}": set the slug in the panel first`);
+      throw new PartnerNotLinked(
+        `No partner with slug "${wanted.slug}", and ${named.length} without a slug are named "${wanted.name}": set partners.slug on the right row, then run pnpm catalog:import`,
+      );
     }
     await tx.update(partners).set({ slug: wanted.slug }).where(eq(partners.id, named[0].id));
     return named[0].id;

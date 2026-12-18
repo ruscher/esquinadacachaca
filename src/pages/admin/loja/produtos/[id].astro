@@ -116,7 +116,18 @@ if (Astro.request.method === "POST") {
           Object.assign(changes, { priceCents, priceConfirmedAt: priceCents === null ? null : new Date() });
         }
       }
-      await db.update(storeVariants).set(changes).where(eq(storeVariants.id, variant.id));
+      // The price predicate makes the stale-price check and the write one statement.
+      const [saved] = await db
+        .update(storeVariants)
+        .set(changes)
+        .where(
+          and(
+            eq(storeVariants.id, variant.id),
+            changes.priceCents !== undefined ? sql`${storeVariants.priceCents} is not distinct from ${variant.priceCents}` : undefined,
+          ),
+        )
+        .returning({ id: storeVariants.id });
+      if (!saved) throw new StockRefused(`O preço de ${variant.sku} mudou enquanto você editava. Confira e salve de novo.`);
       await audit(Astro, "store_variant.update", "store_variant", variant.id, {
         sku: variant.sku,
         ...(changes.priceCents !== undefined ? { fromCents: variant.priceCents, toCents: changes.priceCents } : {}),

@@ -20,7 +20,7 @@ Prévia com a loja aberta: `PREVIEW_AGE_PROVIDER=simulator docker compose --prof
 | ------------------------------------------------ | ------------------------------------------- |
 | `pnpm lint` (Biome)                              | sem erros                                   |
 | `pnpm check` (astro check)                       | 0 erros, 0 avisos                           |
-| `pnpm test`                                      | 127 de 127                                  |
+| `pnpm test`                                      | 139 de 139                                  |
 | Playwright: chromium, celular (Pixel 7), firefox | 67 de 67                                    |
 | Playwright: WebKit                               | não executado (falta `libicu74` no sistema) |
 | axe WCAG 2.2 AA nas telas da loja                | sem violações (chromium e firefox)          |

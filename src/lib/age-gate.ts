@@ -141,6 +141,10 @@ export async function purgeExpiredAgeChecks(now = new Date()): Promise<number> {
 
 /** Only paths inside the store are valid destinations, so the return link cannot leave the site. */
 export function safeReturn(value: string | null | undefined): string {
-  if (!value || !/^\/loja(?:[/?#]|$)/.test(value) || value.startsWith("//") || value.includes("\\")) return "/loja";
-  return value.startsWith("/loja/idade") ? "/loja" : value;
+  if (!value?.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/loja";
+  // Checked after resolving, so "/loja/../admin" and its encoded forms cannot leave the store.
+  const base = "http://store.invalid";
+  const url = new URL(value, base);
+  if (url.origin !== base || !/^\/loja(?:\/|$)/.test(url.pathname) || /^\/loja\/idade(?:\/|$)/.test(url.pathname)) return "/loja";
+  return url.pathname + url.search + url.hash;
 }

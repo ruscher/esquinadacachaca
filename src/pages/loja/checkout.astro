@@ -53,7 +53,8 @@ if (Astro.request.method === "POST") {
     } else {
       const result = await submitRequest(parsed.data, items, age);
       if (result.kind === "created" || result.kind === "repeated") {
-        await clearCart(Astro.cookies);
+        // A repeated attempt already emptied its cart; what is in the cart now belongs to a later request.
+        if (result.kind === "created") await clearCart(Astro.cookies);
         rememberOrderLink(Astro.cookies, result.code, result.token, Astro.url.protocol === "https:");
         if (result.kind === "created") {
           // E-mail links use the configured site, never the Host header of this request.

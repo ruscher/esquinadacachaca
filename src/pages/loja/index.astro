@@ -91,7 +91,7 @@ const back = `/loja${Astro.url.search}`;
             <ul class="grid">
               {products.map((product) => (
                 <li>
-                  <BottleCard product={product} back={back} compare />
+                  <BottleCard product={product} back={back} volume={filters.volume} compare />
                 </li>
               ))}
             </ul>

@@ -255,25 +255,26 @@ export function woodOf(product: Pick<Product, "wood">): string {
   return product.wood ?? WITHOUT_WOOD;
 }
 
+/** Products that match, each keeping only its matching volumes, so price order and the card follow the filter. */
 export function filterCatalog(products: Product[], filters: CatalogFilters): Product[] {
   const words = fold(filters.query).split(/\s+/).filter(Boolean);
-  const matches = products.filter((product) => {
+  const matches = products.flatMap((product) => {
     const haystack = fold(
       [product.name, product.line, woodOf(product), product.partnerName, product.description, ...product.aroma, ...product.flavor, ...product.pairing].join(
         " ",
       ),
     );
-    if (!words.every((word) => haystack.includes(word))) return false;
-    if (filters.partner && product.partnerSlug !== filters.partner) return false;
-    if (filters.wood && woodOf(product) !== filters.wood) return false;
-    if (filters.line && product.line !== filters.line) return false;
+    if (!words.every((word) => haystack.includes(word))) return [];
+    if (filters.partner && product.partnerSlug !== filters.partner) return [];
+    if (filters.wood && woodOf(product) !== filters.wood) return [];
+    if (filters.line && product.line !== filters.line) return [];
     const variants = product.variants.filter((variant) => {
       if (filters.volume !== null && variant.volumeMl !== filters.volume) return false;
       if (filters.pricedOnly && variant.priceCents === null) return false;
       if (filters.availableOnly && offerOf(product, variant).state === "unavailable") return false;
       return true;
     });
-    return variants.length > 0;
+    return variants.length > 0 ? [{ ...product, variants }] : [];
   });
   const byName = (a: Product, b: Product) => a.name.localeCompare(b.name, "pt-BR");
   const price = (product: Product) => lowestPrice(product);

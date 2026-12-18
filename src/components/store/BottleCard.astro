@@ -7,14 +7,19 @@ interface Props {
   product: Product;
   /** Keeps the visitor's filters in the product link, so "Voltar" returns to the same list. */
   back: string;
+  /** The volume the list is filtered by, preselected on the product page. */
+  volume?: number | null;
   compare?: boolean;
 }
 
-const { product, back, compare = false } = Astro.props;
+const { product, back, volume = null, compare = false } = Astro.props;
 const price = lowestPrice(product);
 const offers = product.variants.map((variant) => offerOf(product, variant).state);
 const unavailable = offers.every((state) => state === "unavailable");
-const href = `/loja/produto/${product.slug}${back ? `?voltar=${encodeURIComponent(back)}` : ""}`;
+const query = new URLSearchParams();
+if (volume !== null) query.set("volume", String(volume));
+if (back) query.set("voltar", back);
+const href = `/loja/produto/${product.slug}${query.size > 0 ? `?${query}` : ""}`;
 ---
 
 <article class="bottle">

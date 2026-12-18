@@ -94,6 +94,11 @@ function compare(catalog: Catalog, live: PartnerProduct[]): string[] {
     for (const volume of product.volumes.map((value) => Number.parseInt(value, 10)).filter((value) => !priced.has(value))) {
       lines.push(`UNPRICED volume ${volume} mL listed for ${product.slug}`);
     }
+    const listed = new Set(product.variants.map((variant) => variant.sku));
+    const volumes = new Set(product.volumes.map((value) => Number.parseInt(value, 10)));
+    for (const variant of entry.variants) {
+      if (!listed.has(variant.sku) && !volumes.has(variant.volumeMl)) lines.push(`GONE variant ${variant.sku} (${variant.volumeMl} mL) of ${product.slug}`);
+    }
   }
   for (const missing of known.keys()) lines.push(`GONE ${missing} is no longer listed`);
   return lines;

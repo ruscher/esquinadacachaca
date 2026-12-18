@@ -14,8 +14,9 @@ if (user instanceof Response) return user;
 
 const LIMIT = 200;
 const filters = readQueueFilters(Astro.url.searchParams);
-const [rows, counts, partnerRows] = await Promise.all([
-  findStoreOrders(filters, LIMIT),
+// The counters read statuses after the expiry that findStoreOrders runs first.
+const rows = await findStoreOrders(filters, LIMIT);
+const [counts, partnerRows] = await Promise.all([
   db.select({ status: storeOrders.status, count: sql<number>`count(*)::int` }).from(storeOrders).groupBy(storeOrders.status),
   db.select({ slug: partners.slug, name: partners.name }).from(partners).where(isNotNull(partners.slug)).orderBy(asc(partners.name)),
 ]);

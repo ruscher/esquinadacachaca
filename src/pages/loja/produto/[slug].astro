@@ -101,11 +101,11 @@ const STATE_TEXT = { ready: "Disponível", quote: "Preço ou saldo a confirmar p
             ) : (
               <div class="alert-box">
                 <p class="buy__state" role="status">{selected ? `${selected.variant.volumeMl} mL indisponível no momento.` : "Nenhum volume disponível no momento."}</p>
-                {alertState === "saved" ? (
-                  <p class="notice" role="status">Pronto: avisaremos por e-mail quando voltar.</p>
-                ) : (
+                {alertState === "saved" && <p class="notice" role="status">Pronto: avisaremos por e-mail quando voltar.</p>}
+                {alertState !== "saved" && !selected && <p>Escolha um volume acima para pedir o aviso de reposição.</p>}
+                {alertState !== "saved" && selected && (
                   <form method="post" class="restock">
-                    <input type="hidden" name="variantId" value={(selected ?? offers[0])?.variant.id} />
+                    <input type="hidden" name="variantId" value={selected.variant.id} />
                     <div class="field">
                       <label for="email">Avise-me quando voltar</label>
                       <input id="email" name="email" type="email" autocomplete="email" required />
@@ -137,6 +137,7 @@ const STATE_TEXT = { ready: "Disponível", quote: "Preço ou saldo a confirmar p
             {store.pickupEnabled && <p>{store.pickupInstructions}</p>}
             <form method="get" class="cep">
               {selected && <input type="hidden" name="volume" value={selected.variant.volumeMl} />}
+              <input type="hidden" name="voltar" value={back} />
               <div class="field">
                 <label for="cep">Consultar entrega pelo CEP</label>
                 <input id="cep" name="cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" value={Astro.url.searchParams.get("cep") ?? ""} />
@@ -151,7 +152,7 @@ const STATE_TEXT = { ready: "Disponível", quote: "Preço ou saldo a confirmar p
                     : shipping?.kind === "rate"
                       ? `${shipping.label}: ${formatMoney(shipping.priceCents)}, em até ${shipping.businessDays} dias úteis (1 unidade).`
                       : shipping?.kind === "blocked"
-                        ? "Não entregamos neste CEP. A retirada na Esquina continua disponível."
+                        ? `Não entregamos neste CEP.${store.pickupEnabled ? " A retirada na Esquina continua disponível." : ""}`
                         : "Frete a calcular: a equipe informa o valor e o prazo na resposta ao pedido."}
                 </p>
               )

@@ -57,7 +57,12 @@ if (Astro.request.method === "POST") {
       next = "cancelled";
     }
     if (!next) throw new TransitionRefused("Ação desconhecida.");
-    await changeStatus(order.id, next, { note: intent === "quote" ? null : note || null, userId: user.id, ...(quote ? { quote } : {}) });
+    await changeStatus(order.id, next, {
+      note: intent === "quote" ? null : note || null,
+      userId: user.id,
+      quotedAt: Number(form.get("quotedAt")),
+      ...(quote ? { quote } : {}),
+    });
     await audit(
       Astro,
       `store_order.${next}`,
@@ -252,6 +257,7 @@ const address = order.address;
           {order.status === "quoted" && (
             <form method="post" class="form-grid">
               <input type="hidden" name="intent" value="accept" />
+              <input type="hidden" name="quotedAt" value={order.quotedAt?.getTime()} />
               <div class="field">
                 <label for="accept-note">Cliente confirmou por outro canal</label>
                 <input id="accept-note" name="note" required minlength="5" maxlength="300" placeholder="Ex.: confirmou por telefone com Ana" />

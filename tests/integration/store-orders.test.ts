@@ -3,7 +3,16 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, describe, expect, test } from "vitest";
 import { db } from "../../src/db";
 import { ageVerifications, partners, stockMovements, storeCarts, storeOrders, storeProducts, storeVariants } from "../../src/db/schema";
-import { AgeCheckRefused, ageProvider, finishAgeCheck, passedAgeCheck, simulator, simulatorCredential, startAgeCheck } from "../../src/lib/age-gate";
+import {
+  AgeCheckRefused,
+  ageProvider,
+  finishAgeCheck,
+  passedAgeCheck,
+  safeReturn,
+  simulator,
+  simulatorCredential,
+  startAgeCheck,
+} from "../../src/lib/age-gate";
 import { sha256 } from "../../src/lib/crypto";
 import { RestockRefused, sendRestockAlerts, subscribeRestock } from "../../src/lib/restock";
 import { summarize } from "../../src/lib/store";
@@ -162,6 +171,13 @@ describe("store requests", () => {
     expect((await summarize(items)).orderable).toBe(true);
   });
 
+  test("a CEP left in the form does not change a pickup review", async () => {
+    const variant = await bottle({ priceCents: 1500, onHand: 3 });
+    const items = [{ variantId: variant.id, quantity: 1 }];
+    const withCep = await buildReview(items, "pickup", "70000000");
+    expect(withCep.fingerprint).toBe((await buildReview(items, "pickup", null)).fingerprint);
+  });
+
   test("an unavailable line leaves no total", async () => {
     const priced = await bottle({ priceCents: 2000, onHand: 5 });
     const stopped = await bottle({ priceCents: null, onHand: null });
@@ -252,12 +268,16 @@ describe("reservations", () => {
     const variant = await bottle({ priceCents: 1500, onHand: 2 });
     const { orderId } = await submitted([{ variantId: variant.id, quantity: 2 }]);
     await changeStatus(orderId, "quoted", { quote: quote(true) });
-    await changeStatus(orderId, "accepted", {});
+    const shown = async () => (await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, orderId) }))?.quotedAt?.getTime() ?? 0;
+    const firstQuote = await shown();
+    await changeStatus(orderId, "accepted", { quotedAt: firstQuote });
     // The team can renew an accepted quote; the customer then answers again.
     await changeStatus(orderId, "quoted", { quote: quote(true) });
     expect(await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, orderId) })).toMatchObject({ status: "quoted", acceptedAt: null });
     expect((await variantRow(variant.id))?.reserved).toBe(2);
-    await changeStatus(orderId, "accepted", {});
+    // A confirmation of the quote shown before the renewal is refused.
+    await expect(changeStatus(orderId, "accepted", { quotedAt: firstQuote })).rejects.toBeInstanceOf(TransitionRefused);
+    await changeStatus(orderId, "accepted", { quotedAt: await shown() });
     await db
       .update(storeOrders)
       .set({ quoteValidUntil: new Date(Date.now() - 1000) })
@@ -339,6 +359,22 @@ describe("age check", () => {
     replay.set("loja_idade_estado", JSON.stringify({ state, returnTo: "/loja" }));
     await expect(finishAgeCheck(replay, simulator, ORIGIN, once)).rejects.toBeInstanceOf(AgeCheckRefused);
     expect(await passedAgeCheck(replay)).toBeNull();
+  });
+
+  test.each([
+    ["/loja/produto/remedin-prata?volume=50", "/loja/produto/remedin-prata?volume=50"],
+    ["/loja?madeira=amburana#lista", "/loja?madeira=amburana#lista"],
+    ["/loja", "/loja"],
+    ["/loja/../admin", "/loja"],
+    ["/loja/%2e%2e/admin", "/loja"],
+    ["/loja/idade/retorno", "/loja"],
+    ["/lojaX", "/loja"],
+    ["//evil.example/loja", "/loja"],
+    ["https://evil.example/loja", "/loja"],
+    ["/loja\\..\\admin", "/loja"],
+    ["", "/loja"],
+  ])("returning to %s lands on %s", (value, expected) => {
+    expect(safeReturn(value)).toBe(expected);
   });
 
   test("on Vercel the simulator is off and its checks open nothing", async () => {

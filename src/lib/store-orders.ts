@@ -82,7 +82,8 @@ export async function buildReview(items: Parameters<typeof summarize>[0], fulfil
   const seen = {
     lines: summary.lines.map((line) => [line.sku, line.quantity, line.unitPriceCents, line.offer.state, line.problem]),
     fulfillment,
-    postalCode,
+    // A pickup keeps no destination, so a CEP left in the form does not change what was reviewed.
+    postalCode: fulfillment === "delivery" ? postalCode : null,
     shipping,
   };
   return { summary, shipping, totalCents, fingerprint: sha256(JSON.stringify(seen)) };
@@ -267,7 +268,7 @@ type Quote = { goodsCents: number; shippingCents: number | null; note: string; v
 export async function changeStatus(
   orderId: string,
   next: OrderStatus,
-  options: { note?: string | null; userId?: string | null; quote?: Quote },
+  options: { note?: string | null; userId?: string | null; quote?: Quote; quotedAt?: number },
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const [order] = await tx.select().from(storeOrders).where(eq(storeOrders.id, orderId)).for("update");
@@ -298,6 +299,9 @@ export async function changeStatus(
     }
     if (next === "accepted") {
       if (!order.quoteValidUntil || order.quoteValidUntil <= now) throw new TransitionRefused("O orçamento expirou.");
+      // `quotedAt` is the quote the person saw; a quote replaced since then needs a new look.
+      if (order.quotedAt?.getTime() !== options.quotedAt)
+        throw new TransitionRefused("O orçamento foi atualizado. Confira os novos valores antes de confirmar.");
       changes.acceptedAt = now;
     }
     if (next === "cancelled" || next === "expired") {

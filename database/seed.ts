@@ -10,7 +10,7 @@ import postgres from "postgres";
 import * as schema from "../src/db/schema.ts";
 import { CLUB, COURSES, FOUNDERS, GALLERY, HOME, PAGES, PARTNERS, PAYMENTS, POST_CATEGORIES, POSTS, SITE, STORE } from "./content.ts";
 import { markPhotoRefreshCurrent } from "./photo-refresh.ts";
-import { importCatalog, readCatalog } from "./store-catalog.ts";
+import { importCatalog, PartnerNotLinked, readCatalog } from "./store-catalog.ts";
 
 type PhotoManifest = Record<string, { hash: string; width: number; height: number; widths: number[]; alt: string; category: string; focal: [number, number] }>;
 
@@ -119,9 +119,15 @@ async function main(): Promise<void> {
   );
 
   // An existing store is synced by `pnpm catalog:import`, after a person reads its dry run.
-  await seedWhenEmpty(schema.storeProducts, async () =>
-    importCatalog(db, await readCatalog(new URL("../catalog/remedin.json", import.meta.url)), { dryRun: false }),
-  );
+  // A partner renamed or removed in the panel leaves the store empty instead of failing the deploy.
+  await seedWhenEmpty(schema.storeProducts, async () => {
+    try {
+      await importCatalog(db, await readCatalog(new URL("../catalog/remedin.json", import.meta.url)), { dryRun: false });
+    } catch (error) {
+      if (!(error instanceof PartnerNotLinked)) throw error;
+      console.warn(`Store catalog not imported: ${error.message}`);
+    }
+  });
 
   await db
     .insert(schema.postCategories)
